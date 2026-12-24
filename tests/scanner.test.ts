@@ -1,0 +1,103 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { scanFiles, scanProject } from '../src/index.js';
+
+const tempDirs: string[] = [];
+
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+describe('scanner integration', () => {
+  it('scans a Next.js App Router project with nested locales and config', () => {
+    const root = makeTempDir('rtlguard-next-');
+    mkdirSync(join(root, 'app'), { recursive: true });
+    mkdirSync(join(root, 'public/locales/en'), { recursive: true });
+    mkdirSync(join(root, 'public/locales/ar'), { recursive: true });
+    mkdirSync(join(root, 'node_modules/pkg'), { recursive: true });
+
+    writeFileSync(
+      join(root, 'app/layout.tsx'),
+      '<html lang="ar"><body><div className="ml-4">{children}</div></body></html>',
+      'utf8'
+    );
+    writeFileSync(
+      join(root, 'public/locales/en/common.json'),
+      JSON.stringify({ nav: { home: 'Home', profile: 'Profile Settings' } }),
+      'utf8'
+    );
+    writeFileSync(
+      join(root, 'public/locales/ar/common.json'),
+      JSON.stringify({ nav: { home: 'الرئيسية' } }),
+      'utf8'
+    );
+    // Should be ignored
+    writeFileSync(join(root, 'node_modules/pkg/index.css'), '.a { margin-left: 10px; }', 'utf8');
+
+    const result = scanProject({ rootDir: root });
+    expect(result.filesScanned).toBe(3);
+    expect(result.localePairsScanned).toBe(1);
+    expect(result.errorCount).toBe(2); // missing-html-dir + missing-translation-keys
+    expect(result.warningCount).toBe(1); // ml-4
+    expect(result.passed).toBe(false);
+  });
+
+  it('scans a Laravel + Inertia project and honors rtlguard.config.json maxWarnings', () => {
+    const root = makeTempDir('rtlguard-laravel-');
+    mkdirSync(join(root, 'resources/views'), { recursive: true });
+    mkdirSync(join(root, 'resources/js/Pages'), { recursive: true });
+    mkdirSync(join(root, 'lang'), { recursive: true });
+
+    writeFileSync(
+      join(root, 'rtlguard.config.json'),
+      JSON.stringify({
+        failOn: 'error',
+        maxWarnings: 0,
+      }),
+      'utf8'
+    );
+    writeFileSync(
+      join(root, 'resources/views/app.blade.php'),
+      '<html lang="ar" dir="rtl"><body>@inertia</body></html>',
+      'utf8'
+    );
+    writeFileSync(
+      join(root, 'resources/js/Pages/Login.tsx'),
+      '<div className="pl-4"><input type="email" dir="ltr" /></div>',
+      'utf8'
+    );
+    writeFileSync(join(root, 'lang/en.json'), JSON.stringify({ Login: 'Login' }), 'utf8');
+    writeFileSync(join(root, 'lang/ar.json'), JSON.stringify({ Login: 'تسجيل الدخول' }), 'utf8');
+
+    const result = scanProject({ rootDir: root });
+    expect(result.localePairsScanned).toBe(1);
+    expect(result.errorCount).toBe(0);
+    expect(result.warningCount).toBe(1);
+    expect(result.passed).toBe(false); // maxWarnings: 0 breached
+  });
+
+  it('scans in-memory files cleanly with scanFiles', () => {
+    const res = scanFiles([
+      { path: 'app/layout.tsx', content: '<html lang="ar" dir="rtl"><body>Hi</body></html>' },
+      { path: 'messages/en.json', content: '{"hello":"Hello {name}"}' },
+      { path: 'messages/ar.json', content: '{"hello":"مرحباً {name}"}' },
+    ]);
+    expect(res.passed).toBe(true);
+    expect(res.filesScanned).toBe(3);
+    expect(res.localePairsScanned).toBe(1);
+    expect(res.diagnostics).toEqual([]);
+  });
+});

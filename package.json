@@ -1,0 +1,65 @@
+{
+  "name": "@mohmad-dev/rtlguard",
+  "version": "1.0.0",
+  "description": "Zero-dependency RTL, CSS logical properties, safe bidi, and i18n CI checker for Next.js/React and Laravel/Inertia.",
+  "keywords": [
+    "rtl",
+    "i18n",
+    "css-logical-properties",
+    "bidi",
+    "arabic",
+    "nextjs",
+    "react",
+    "laravel",
+    "inertia",
+    "ci",
+    "linter",
+    "sarif",
+    "typescript"
+  ],
+  "homepage": "https://github.com/mohmad-dev/rtlguard",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mohmad-dev/rtlguard.git"
+  },
+  "license": "MIT",
+  "author": "mohmad-dev <dev.moe.ahmed@gmail.com>",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "rtlguard": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "action.yml"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts --clean && tsup src/cli.ts --format esm",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run typecheck && npm run test && npm run build"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsup": "^8.4.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
+  }
+}
