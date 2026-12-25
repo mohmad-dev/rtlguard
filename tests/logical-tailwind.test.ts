@@ -54,4 +54,56 @@ export function Card() {
     const diags = scanContent('src/Card.tsx', tsx);
     expect(diags).toEqual([]);
   });
+
+  it('flags horizontal spacing and division without reverse companions', () => {
+    const tsx = '<div className="space-x-4 divide-x-2 space-y-4 divide-y-2" />';
+    const diags = scanContent('src/Card.tsx', tsx);
+    expect(diags).toHaveLength(2);
+    expect(diags.map((d) => d.suggestion)).toEqual([
+      'Add "rtl:space-x-reverse" alongside "space-x-4".',
+      'Add "rtl:divide-x-reverse" alongside "divide-x-2".',
+    ]);
+    expect(diags[0]).toMatchObject({
+      ruleId: 'logical/tailwind-physical-class', severity: 'warning',
+      category: 'logical', line: 1, column: tsx.indexOf('space-x-4') + 1,
+      snippet: tsx,
+    });
+  });
+
+  it('recognizes companions in either order and only for the same utility family', () => {
+    const tsx = '<div className="space-x-reverse space-x-4 divide-x-2 rtl:divide-x-reverse" />';
+    expect(scanContent('src/Card.tsx', tsx)).toEqual([]);
+    const mixed = '<div className="space-x-4 divide-x-reverse" />';
+    const diags = scanContent('src/Card.tsx', mixed);
+    expect(diags).toHaveLength(1);
+    expect(diags[0]?.suggestion).toBe('Add "rtl:space-x-reverse" alongside "space-x-4".');
+  });
+
+  it('ignores directional scopes, vertical utilities and reverse tokens alone', () => {
+    const tsx = '<div className="rtl:space-x-4 ltr:divide-x-2 md:rtl:space-x-3 space-y-4 divide-y-2 space-x-reverse divide-x-reverse" />';
+    expect(scanContent('src/Card.tsx', tsx)).toEqual([]);
+  });
+
+  it('detects reverse companions in helper and template literal segments', () => {
+    const tsx = [
+      '<div className={clsx("space-x-4 divide-x-2 rtl:divide-x-reverse", active && "space-x-reverse")} />',
+      '<div className={`divide-x-4 space-x-2 rtl:space-x-reverse`} />',
+    ].join('\n');
+    const diags = scanContent('src/Card.tsx', tsx);
+    expect(diags.map((d) => d.suggestion)).toEqual([
+      'Add "rtl:space-x-reverse" alongside "space-x-4".',
+      'Add "rtl:divide-x-reverse" alongside "divide-x-4".',
+    ]);
+    expect(diags.map((d) => d.line)).toEqual([1, 2]);
+  });
+
+  it('preserves variants and requires the companion at a matching scope', () => {
+    const tsx = '<div className="md:space-x-4 hover:space-x-reverse divide-x md:divide-x-2 md:rtl:divide-x-reverse" />';
+    const diags = scanContent('src/Card.tsx', tsx);
+    expect(diags.map((d) => d.suggestion)).toEqual([
+      'Add "md:rtl:space-x-reverse" alongside "md:space-x-4".',
+      'Add "rtl:divide-x-reverse" alongside "divide-x".',
+    ]);
+  });
+
 });

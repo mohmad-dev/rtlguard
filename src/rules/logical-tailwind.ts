@@ -63,6 +63,37 @@ function getLogicalSuggestion(token: string): string | null {
   return null;
 }
 
+function getReverseSuggestion(token: string, segmentTokens: Set<string>): string | null {
+  const parts = token.split(':');
+  const utility = parts[parts.length - 1] ?? '';
+  const variants = parts.slice(0, -1);
+
+  if (variants.some((v) => v === 'rtl' || v === 'ltr')) {
+    return null;
+  }
+
+  const family = /^-?space-x-(?!reverse$).+$/.test(utility)
+    ? 'space-x'
+    : /^divide-x(?:-(?!reverse$).+)?$/.test(utility)
+      ? 'divide-x'
+      : null;
+  if (!family) {
+    return null;
+  }
+
+  const reverse = `${family}-reverse`;
+  const scopedReverse = [...variants, reverse].join(':');
+  const rtlReverse = [...variants, 'rtl', reverse].join(':');
+  const rtlFirstReverse = ['rtl', ...variants, reverse].join(':');
+
+  if ([reverse, `rtl:${reverse}`, scopedReverse, rtlReverse, rtlFirstReverse]
+    .some((companion) => segmentTokens.has(companion))) {
+    return null;
+  }
+
+  return rtlReverse;
+}
+
 interface ClassSegment {
   value: string;
   offset: number;
@@ -124,6 +155,7 @@ export function checkLogicalTailwind(
   const segments = extractClassSegments(content);
 
   for (const seg of segments) {
+    const segmentTokens = new Set(seg.value.match(/\S+/g) ?? []);
     const tokenRe = /\S+/g;
     let tm: RegExpExecArray | null;
     while ((tm = tokenRe.exec(seg.value)) !== null) {
@@ -134,7 +166,8 @@ export function checkLogicalTailwind(
       }
 
       const suggestion = getLogicalSuggestion(token);
-      if (!suggestion) {
+      const reverseSuggestion = getReverseSuggestion(token, segmentTokens);
+      if (!suggestion && !reverseSuggestion) {
         continue;
       }
 
@@ -147,9 +180,13 @@ export function checkLogicalTailwind(
         file: filePath,
         line,
         column,
-        message: `Physical Tailwind utility "${token}" does not flip automatically in RTL.`,
+        message: reverseSuggestion
+          ? `Horizontal Tailwind utility "${token}" is missing an RTL reverse companion.`
+          : `Physical Tailwind utility "${token}" does not flip automatically in RTL.`,
         snippet,
-        suggestion: `Replace "${token}" with logical utility "${suggestion}".`,
+        suggestion: reverseSuggestion
+          ? `Add "${reverseSuggestion}" alongside "${token}".`
+          : `Replace "${token}" with logical utility "${suggestion}".`,
       });
     }
   }

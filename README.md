@@ -53,7 +53,7 @@ npx rtlguard
 | Rule ID | Category | Default | What It Catches |
 | --- | --- | --- | --- |
 | `logical/css-physical-property` | Logical CSS | `warning` | Physical CSS (`margin-left`, `padding-right`, `left`, `text-align: left`, etc.) & React inline styles (`marginLeft`), skipping `[dir="rtl"]` / `:dir(rtl)` blocks |
-| `logical/tailwind-physical-class` | Logical CSS | `warning` | Physical Tailwind classes (`ml-*`, `mr-*`, `pl-*`, `pr-*`, `left-*`, `right-*`, `text-left`, `border-l`, `rounded-tl-*`, etc.) with exact logical replacements, skipping `rtl:` / `ltr:` variants |
+| `logical/tailwind-physical-class` | Logical CSS | `warning` | Physical Tailwind classes (`ml-*`, `mr-*`, `pl-*`, `pr-*`, `left-*`, `right-*`, `text-left`, `border-l`, `rounded-tl-*`, etc.) with exact logical replacements, skipping `rtl:` / `ltr:` variants; flags horizontal `space-x-*` and `divide-x-*` without their reverse companion |
 | `bidi/unsafe-control-chars` | Bidi | `error` | Trojan Source overrides (`U+202D`, `U+202E`) and unbalanced embedding/isolate marks (`U+202A–U+202C`, `U+2066–U+2069`) |
 | `bidi/missing-html-dir` | Bidi | `error` | `<html>` tags missing an explicit `dir` attribute (`dir="rtl" \| "ltr" \| {dir}`) |
 | `bidi/hardcoded-ltr-on-rtl-context` | Bidi | `warning` | `unicode-bidi: bidi-override` in CSS or hardcoded `dir="ltr"` on `<html>`/`<body>`/`<main>` in files with RTL/Arabic context |
@@ -104,6 +104,23 @@ jobs:
   with:
     sarif_file: rtlguard.sarif
 ```
+
+---
+
+### Horizontal spacing and dividers
+
+For Tailwind layouts using physical horizontal spacing and dividers, add the
+matching reverse utility in the same class string so it flips in RTL:
+
+```html
+<!-- Before -->
+<div class="space-x-4 divide-x-2">...</div>
+<!-- After -->
+<div class="space-x-4 rtl:space-x-reverse divide-x-2 rtl:divide-x-reverse">...</div>
+```
+
+The rule also accepts the unscoped reverse companion and ignores utilities
+already scoped to `rtl:` or `ltr:`, as well as vertical spacing and dividers.
 
 ---
 
