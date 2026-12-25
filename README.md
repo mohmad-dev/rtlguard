@@ -5,7 +5,7 @@
 [![Node >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/mohmad-dev/rtlguard/blob/main/LICENSE)
 
-Zero-dependency automated **RTL**, **CSS logical properties**, **safe bidi**, and **i18n/broken-text** checker for CI — built for **Next.js / React**, **Laravel / Inertia**, **Vue / Nuxt**, and **Svelte / SvelteKit** codebases.
+Zero-dependency automated **RTL**, **CSS logical properties**, **safe bidi**, and **i18n/broken-text** checker for CI — built for **Next.js / React**, **Laravel / Inertia**, **Vue / Nuxt**, **Svelte / SvelteKit**, and **Astro** codebases.
 
 ---
 
@@ -24,7 +24,7 @@ RTLGuard catches all of these in **one zero-dependency CLI & TypeScript API** wi
 
 ## Quick Start
 
-Run directly in any Next.js, React, Laravel/Inertia, Vue/Nuxt, or Svelte/SvelteKit repository:
+Run directly in any Next.js, React, Laravel/Inertia, Vue/Nuxt, Svelte/SvelteKit, or Astro repository:
 
 ```bash
 npx @mohmad-dev/rtlguard
@@ -90,6 +90,7 @@ node dist/cli.js examples/demo
 | **Laravel / Inertia** | `.blade.php`, `.vue`, `.tsx`, `.jsx`, `.css`, `.scss`, Tailwind `class="..."`, `resources/views/app.blade.php` `<html>`, `lang/en.json` ↔ `lang/ar.json`, `lang/en/*.json` ↔ `lang/ar/*.json`, `:param` placeholders |
 | **Vue / Nuxt** | `.vue` single-file components, including template `class`, `:class`, and `v-bind:class` literal strings, arrays and quoted object keys; existing JSON locale layouts and standalone styles |
 | **Svelte / SvelteKit** | `.svelte` components, including static `class` attributes and `class:` directive names; existing JSON locale layouts and standalone styles |
+| **Astro** | `.astro` components, including static quoted `class` attributes; existing JSON locale layouts and standalone styles |
 
 ### Vue / Nuxt example
 
@@ -126,6 +127,23 @@ directive names, without evaluating directive conditions or dynamic class
 attribute values. Script/style blocks and comments are not scanned for
 Tailwind template classes.
 
+### Astro example
+
+Run `npx rtlguard` from your project's root. Astro components are scanned by
+default (generated `.astro` directories are ignored).
+
+```astro
+<!-- Before -->
+<div class="ml-4 text-left">Content</div>
+<!-- After -->
+<div class="ms-4 text-start">Content</div>
+```
+
+The checker reports the same logical Tailwind suggestions as for HTML, with
+source-file locations. It skips dynamic expressions (`class={...}` and
+`class:list={...}`), frontmatter, script/style blocks and comments when
+extracting template classes. No JavaScript is evaluated or files rewritten.
+
 ---
 
 ## Rules (10 Built-in Rules)
@@ -133,7 +151,7 @@ Tailwind template classes.
 | Rule ID | Category | Default | What It Catches |
 | --- | --- | --- | --- |
 | `logical/css-physical-property` | Logical CSS | `warning` | Physical CSS (`margin-left`, `padding-right`, `left`, `text-align: left`, etc.) & React inline styles (`marginLeft`), skipping `[dir="rtl"]` / `:dir(rtl)` blocks |
-| `logical/tailwind-physical-class` | Logical CSS | `warning` | Physical Tailwind classes (`ml-*`, `mr-*`, `pl-*`, `pr-*`, `left-*`, `right-*`, `text-left`, `border-l`, `rounded-tl-*`, etc.) with exact logical replacements, skipping `rtl:` / `ltr:` variants; flags horizontal `space-x-*` and `divide-x-*` without their reverse companion; supports static Vue bindings and Svelte class attributes/directives |
+| `logical/tailwind-physical-class` | Logical CSS | `warning` | Physical Tailwind classes (`ml-*`, `mr-*`, `pl-*`, `pr-*`, `left-*`, `right-*`, `text-left`, `border-l`, `rounded-tl-*`, etc.) with exact logical replacements, skipping `rtl:` / `ltr:` variants; flags horizontal `space-x-*` and `divide-x-*` without their reverse companion; supports static Vue bindings, Svelte class attributes/directives and quoted Astro classes |
 | `bidi/unsafe-control-chars` | Bidi | `error` | Trojan Source overrides (`U+202D`, `U+202E`) and unbalanced embedding/isolate marks (`U+202A–U+202C`, `U+2066–U+2069`) |
 | `bidi/missing-html-dir` | Bidi | `error` | `<html>` tags missing an explicit `dir` attribute (`dir="rtl" \| "ltr" \| {dir}`) |
 | `bidi/hardcoded-ltr-on-rtl-context` | Bidi | `warning` | `unicode-bidi: bidi-override` in CSS or hardcoded `dir="ltr"` on `<html>`/`<body>`/`<main>` in files with RTL/Arabic context |

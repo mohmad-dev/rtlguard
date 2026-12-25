@@ -118,4 +118,22 @@ describe('scanner integration', () => {
       ['src/routes/+page.svelte', 'Replace "text-right" with logical utility "text-end".'],
     ]);
   });
+
+  it('discovers Astro components and skips generated .astro files', () => {
+    const root = makeTempDir('rtlguard-astro-');
+    mkdirSync(join(root, 'src/pages'), { recursive: true });
+    mkdirSync(join(root, '.astro'), { recursive: true });
+    writeFileSync(
+      join(root, 'src/pages/index.astro'),
+      '<div class="ml-4 text-left" /><div class:list={["pl-5"]} />',
+      'utf8'
+    );
+    writeFileSync(join(root, '.astro/generated.astro'), '<div class="pl-5" />', 'utf8');
+    const result = scanProject({ rootDir: root });
+    expect(result.filesScanned).toBe(1);
+    expect(result.diagnostics.map((d) => [d.file, d.suggestion])).toEqual([
+      ['src/pages/index.astro', 'Replace "ml-4" with logical utility "ms-4".'],
+      ['src/pages/index.astro', 'Replace "text-left" with logical utility "text-start".'],
+    ]);
+  });
 });

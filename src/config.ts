@@ -29,6 +29,7 @@ export const DEFAULT_IGNORE_PATTERNS: string[] = [
   'coverage',
   '.nuxt',
   '.svelte-kit',
+  '.astro',
 ];
 
 export const DEFAULT_CONFIG: RtlGuardConfig = {
