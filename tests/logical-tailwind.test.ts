@@ -210,4 +210,23 @@ export function Card() {
     ]);
   });
 
+  it('scans Astro static class attributes and skips frontmatter and dynamic class:list', () => {
+    const astro = [
+      '---',
+      'const ignored = "ml-8 text-left";',
+      '---',
+      '<div class="ml-4 text-left">',
+      "  <span class='pr-2'>Hi</span>",
+      '  <p class:list={["ml-4", "text-left"]} />',
+      '  <p class={active ? "pl-3" : "mr-2"} />',
+      '</div>',
+    ].join('\n');
+    const diags = scanContent('src/pages/index.astro', astro);
+    expect(diags.map((d) => [d.line, d.suggestion])).toEqual([
+      [4, 'Replace "ml-4" with logical utility "ms-4".'],
+      [4, 'Replace "text-left" with logical utility "text-start".'],
+      [5, 'Replace "pr-2" with logical utility "pe-2".'],
+    ]);
+  });
+
 });

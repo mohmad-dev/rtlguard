@@ -279,6 +279,44 @@ function extractSvelteClassSegments(content: string): ClassSegment[] {
   return segments;
 }
 
+function extractAstroClassSegments(content: string): ClassSegment[] {
+  const segments: ClassSegment[] = [];
+  // Mask frontmatter, comments, scripts and styles while keeping line breaks and absolute offsets.
+  const maskedBlocks = content.replace(
+    /^\s*---[\s\S]*?---(?:\r?\n|$)|<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+    (block) => block.replace(/[^\r\n]/g, ' ')
+  );
+
+  // Mask dynamic expressions so class={...} and class:list={...} are skipped safely.
+  let masked = '';
+  let cursor = 0;
+  for (let start = maskedBlocks.indexOf('{'); start !== -1; start = maskedBlocks.indexOf('{', cursor)) {
+    const end = skipSvelteExpression(maskedBlocks, start);
+    masked += maskedBlocks.slice(cursor, start);
+    if (end === -1) {
+      masked += maskedBlocks.slice(start).replace(/[^\r\n]/g, ' ');
+      cursor = maskedBlocks.length;
+      break;
+    }
+    masked += '{' + maskedBlocks.slice(start + 1, end - 1).replace(/[^\r\n]/g, ' ') + '}';
+    cursor = end;
+  }
+  masked += maskedBlocks.slice(cursor);
+
+  const tags = /<[A-Za-z][\w:.-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g;
+  for (const tag of masked.matchAll(tags)) {
+    const attributes = /\s+([^\s=/>]+)(?:\s*=\s*(?:(["'])([\s\S]*?)\2|(\{[^}]*\})|([^\s>]+)))?/g;
+    for (const attr of tag[0].matchAll(attributes)) {
+      if (attr[1] !== 'class') continue;
+      const value = attr[3];
+      if (value === undefined || value.includes('{')) continue;
+      const offset = (tag.index ?? 0) + (attr.index ?? 0) + attr[0].length - value.length - 1;
+      segments.push({ value, offset });
+    }
+  }
+  return segments;
+}
+
 function extractClassSegments(content: string): ClassSegment[] {
   const segments: ClassSegment[] = [];
 
@@ -337,7 +375,9 @@ export function checkLogicalTailwind(
     ? extractVueClassSegments(content)
     : lower.endsWith('.svelte')
       ? extractSvelteClassSegments(content)
-      : extractClassSegments(content);
+      : lower.endsWith('.astro')
+        ? extractAstroClassSegments(content)
+        : extractClassSegments(content);
 
   for (const seg of segments) {
     const segmentTokens = new Set(seg.value.match(/\S+/g) ?? []);
