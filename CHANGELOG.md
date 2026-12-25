@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.4.0 — 2026-12-25
+
+- Scan Astro static `class`/`class:list` attributes in `.astro` files for physical Tailwind utilities, with suggestions parity with HTML (report-only; no global `--fix`). Thanks @StillnWater for this contribution in PR #8 — their fourth merged contribution to rtlguard!
+- Thanks also to @MikeiasYuri for the parallel implementation and review effort on the same issue in PR #9.
+
 ## v1.3.0 — 2026-12-25
 
 - Scan Svelte/SvelteKit static `class` attributes and `class:` directives in `.svelte` files for physical Tailwind utilities. Thanks @StillnWater for this contribution in PR #6!
