@@ -195,9 +195,38 @@ function extractVueClassSegments(content: string): ClassSegment[] {
   return segments;
 }
 
-// Find the end of a Svelte expression without interpreting it.
+// A slash at an operand position can start a regex literal rather than
+// division. Avoid interpreting a closing JSX tag as a regex.
+function canStartAstroRegex(content: string, index: number, start: number): boolean {
+  if (content[index - 1] === '<') return false;
+  let previous = index - 1;
+  while (previous > start && /\s/.test(content[previous] ?? '')) previous--;
+  const c = content[previous] ?? '';
+  if (previous === start || '([{=,:;!?&|+*/%^~<>-'.includes(c)) return true;
+  if (!/[A-Za-z]/.test(c)) return false;
+  const end = previous + 1;
+  while (previous > start && /[\w$]/.test(content[previous] ?? '')) previous--;
+  return /^(?:return|throw|case|delete|void|typeof|instanceof|in|of|yield|await)$/.test(
+    content.slice(previous + 1, end)
+  );
+}
+
+function skipRegexLiteral(content: string, start: number): number {
+  let inClass = false;
+  for (let i = start + 1; i < content.length; i++) {
+    const c = content[i] ?? '';
+    if (c === '\r' || c === '\n') return -1;
+    if (c === '\\') i++;
+    else if (c === '[') inClass = true;
+    else if (c === ']') inClass = false;
+    else if (c === '/' && !inClass) return i + 1;
+  }
+  return -1;
+}
+
+// Find the end of a template expression without interpreting it.
 // Strings, comments and nested braces may contain markup-like text.
-function skipSvelteExpression(content: string, start: number): number {
+function skipTemplateExpression(content: string, start: number, framework: 'svelte' | 'astro'): number {
   const closing = ['}'];
   for (let i = start + 1; i < content.length; i++) {
     const c = content[i] ?? '';
@@ -220,6 +249,9 @@ function skipSvelteExpression(content: string, start: number): number {
       i = content.indexOf('*/', i + 2);
       if (i === -1) return -1;
       i++;
+    } else if (framework === 'astro' && c === '/' && canStartAstroRegex(content, i, start)) {
+      const end = skipRegexLiteral(content, i);
+      if (end !== -1) i = end - 1;
     } else if (c === '{') {
       closing.push('}');
     } else if (c === '}') {
@@ -230,19 +262,42 @@ function skipSvelteExpression(content: string, start: number): number {
   return -1;
 }
 
-function extractSvelteClassSegments(content: string): ClassSegment[] {
-  const segments: ClassSegment[] = [];
-  const markup = content.replace(
-    /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
-    (block) => ' '.repeat(block.length)
-  );
+function maskAstroFrontmatter(content: string): string {
+  const opening = /^\uFEFF?---[ \t]*\r?\n/.exec(content);
+  if (!opening) return content;
+  const rest = content.slice(opening[0].length);
+  const closing = /^---[ \t]*(?:\r?\n|$)/m.exec(rest);
+  const end = closing
+    ? opening[0].length + closing.index + closing[0].length
+    : content.length;
+  return ' '.repeat(end) + content.slice(end);
+}
 
+function maskTemplateExpressions(markup: string, framework: 'svelte' | 'astro'): string {
   // Retain expression delimiters and absolute offsets, but mask their bodies
   // so quotes, greater-than signs and markup in JavaScript don't become tags.
   let masked = '';
   let cursor = 0;
-  for (let start = markup.indexOf('{'); start !== -1; start = markup.indexOf('{', cursor)) {
-    const end = skipSvelteExpression(markup, start);
+  let inTag = false;
+  let quote = '';
+  for (let start = 0; start < markup.length; start++) {
+    const c = markup[start] ?? '';
+    if (framework === 'astro') {
+      // In Astro, braces inside quoted attributes are literal, unlike Svelte
+      // interpolation. Do not mistake them for JavaScript expressions.
+      if (quote) {
+        if (c === quote) quote = '';
+        continue;
+      }
+      if (inTag && (c === '"' || c === "'")) {
+        quote = c;
+        continue;
+      }
+      if (c === '<' && /[A-Za-z]/.test(markup[start + 1] ?? '')) inTag = true;
+      else if (c === '>') inTag = false;
+    }
+    if (c !== '{') continue;
+    const end = skipTemplateExpression(markup, start, framework);
     masked += markup.slice(cursor, start);
     if (end === -1) {
       masked += ' '.repeat(markup.length - start);
@@ -251,9 +306,20 @@ function extractSvelteClassSegments(content: string): ClassSegment[] {
     }
     masked += '{' + ' '.repeat(end - start - 2) + '}';
     cursor = end;
+    start = end - 1;
   }
   masked += markup.slice(cursor);
+  return masked;
+}
 
+function extractTemplateClassSegments(content: string, framework: 'svelte' | 'astro'): ClassSegment[] {
+  const segments: ClassSegment[] = [];
+  const template = framework === 'astro' ? maskAstroFrontmatter(content) : content;
+  const markup = template.replace(
+    /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+    (block) => ' '.repeat(block.length)
+  );
+  const masked = maskTemplateExpressions(markup, framework);
   const tags = /<[A-Za-z][\w:.-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g;
   for (const tag of masked.matchAll(tags)) {
     // Consume unrelated attributes and spread expressions as a whole.
@@ -262,7 +328,7 @@ function extractSvelteClassSegments(content: string): ClassSegment[] {
       const name = attr[1];
       if (!name) continue;
       const attrOffset = (tag.index ?? 0) + (attr.index ?? 0);
-      if (name.startsWith('class:') && name.length > 6) {
+      if (framework === 'svelte' && name.startsWith('class:') && name.length > 6) {
         // The directive's name is static even when its condition is dynamic.
         segments.push({
           value: name.slice(6),
@@ -270,7 +336,10 @@ function extractSvelteClassSegments(content: string): ClassSegment[] {
         });
       } else if (name === 'class') {
         const value = attr[3] ?? attr[4] ?? attr[5];
-        if (value === undefined || value.includes('{')) continue;
+        if (value === undefined) continue;
+        // Astro supports only static quoted class attributes here, not
+        // class={...} or class:list={...}; Svelte also checks unquoted values.
+        if (framework === 'astro' ? !attr[2] : value.includes('{')) continue;
         const offset = attrOffset + attr[0].length - value.length - (attr[2] ? 1 : 0);
         segments.push({ value, offset });
       }
@@ -336,8 +405,10 @@ export function checkLogicalTailwind(
   const segments = lower.endsWith('.vue')
     ? extractVueClassSegments(content)
     : lower.endsWith('.svelte')
-      ? extractSvelteClassSegments(content)
-      : extractClassSegments(content);
+      ? extractTemplateClassSegments(content, 'svelte')
+      : lower.endsWith('.astro')
+        ? extractTemplateClassSegments(content, 'astro')
+        : extractClassSegments(content);
 
   for (const seg of segments) {
     const segmentTokens = new Set(seg.value.match(/\S+/g) ?? []);

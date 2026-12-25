@@ -210,4 +210,72 @@ export function Card() {
     ]);
   });
 
+  it('scans only static quoted Astro classes with exact source locations', () => {
+    const lines = [
+      '---',
+      'const example = \'<div class="mr-9" />\';',
+      '---',
+      '<main class="ml-4 text-left rtl:pr-2">',
+      "  <Card class='pl-2 ms-4' title='class=\"right-0\"' />",
+      '  <div',
+      '    class="space-x-2 rtl:space-x-reverse',
+      '           md:pr-6"',
+      '  />',
+      '</main>',
+    ];
+    const diags = scanContent('src/pages/index.astro', lines.join('\r\n'));
+    expect(diags.map((d) => [d.file, d.line, d.column, d.suggestion])).toEqual([
+      ['src/pages/index.astro', 4, lines[3]!.indexOf('ml-4') + 1, 'Replace "ml-4" with logical utility "ms-4".'],
+      ['src/pages/index.astro', 4, lines[3]!.indexOf('text-left') + 1, 'Replace "text-left" with logical utility "text-start".'],
+      ['src/pages/index.astro', 5, lines[4]!.indexOf('pl-2') + 1, 'Replace "pl-2" with logical utility "ps-2".'],
+      ['src/pages/index.astro', 8, lines[7]!.indexOf('md:pr-6') + 1, 'Replace "md:pr-6" with logical utility "md:pe-6".'],
+    ]);
+  });
+
+  it('ignores Astro class expressions, class:list, non-class attributes and non-markup sections', () => {
+    const astro = [
+      '---',
+      'const physical = "ml-4";',
+      'const sample = \'<div class="text-left" />\';',
+      '---',
+      '<!-- <div class="ml-8" /> -->',
+      '<script>const html = \'<div class="ml-9" />\';</script>',
+      '<style>.x::before { content: \'class="mr-3"\'; }</style>',
+      '<div data-class="pr-5" title=\'class="text-left"\' class="ms-4" />',
+      '<div class:list={["ml-4", ready && "pr-3"]} />',
+      '<div class={ready ? "text-left" : "mr-2"} />',
+      '<div class=ml-4 />',
+      '<div data-value={{ html: \'<div class="pl-4" />\' }} {...props} class="text-start" />',
+      '{items.map(item => <div class="ml-5">{item.label}</div>)}',
+      '<div class="ps-2 pe-4 rtl:ml-3" />',
+    ].join('\n');
+    expect(scanContent('src/pages/index.astro', astro)).toEqual([]);
+  });
+
+  it('continues scanning after Astro expressions and preserves literal quoted braces', () => {
+    const lines = [
+      '<div data-value={{ label: "}", nested: { key: ">" } }} class:list={["ml-8"]}',
+      '  class="ml-4 before:content-[\'{}\']" />',
+      '{ready && <div class="pl-7" />}',
+      '<div class="text-right" />',
+    ];
+    expect(scanContent('src/pages/index.astro', lines.join('\n')).map((d) => [d.line, d.column, d.suggestion])).toEqual([
+      [2, lines[1]!.indexOf('ml-4') + 1, 'Replace "ml-4" with logical utility "ms-4".'],
+      [4, lines[3]!.indexOf('text-right') + 1, 'Replace "text-right" with logical utility "text-end".'],
+    ]);
+  });
+
+  it('does not mistake braces in Astro regex literals for the end of dynamic expressions', () => {
+    const lines = [
+      '{/}/.test(value) && \'<div class="ml-7" />\'}',
+      '<div class={/{/.test(value) ? "pl-8" : "pr-8"} />',
+      '<div class:list={[/[{}]/.test(value) ? "text-left" : ""]} />',
+      '<div class={count / 2 > 1 ? "mr-3" : ""} />',
+      '<div class="mr-2" />',
+    ];
+    expect(scanContent('src/pages/index.astro', lines.join('\n')).map((d) => [d.line, d.suggestion])).toEqual([
+      [5, 'Replace "mr-2" with logical utility "me-2".'],
+    ]);
+  });
+
 });

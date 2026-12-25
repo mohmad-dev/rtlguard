@@ -111,4 +111,26 @@ describe('rtlguard CLI', () => {
     );
   });
 
+  it('reports Astro class warnings through the CLI and skips dynamic class lists', async () => {
+    const dir = makeTempDir('rtlguard-astro-');
+    const fixture = [
+      '---',
+      'const active = true;',
+      '---',
+      '<div class="ml-4 text-left" />',
+      '<div class:list={["pr-3"]} />',
+      '<div class={active ? "pl-2" : ""} />',
+    ].join('\n');
+    writeFileSync(join(dir, 'Menu.astro'), fixture, 'utf8');
+    const { out, io } = createMemoryIo(dir);
+    expect(await runCli([dir, '--format', 'json', '--fail-on', 'warning'], io)).toBe(1);
+    const result = JSON.parse(out.join(''));
+    expect(result.filesScanned).toBe(1);
+    expect(result.warningCount).toBe(2);
+    expect(result.diagnostics.map((d: { file: string; line: number; column: number }) =>
+      [d.file, d.line, d.column])).toEqual(
+      ['ml-4', 'text-left'].map((token) => ['Menu.astro', 4, fixture.split('\n')[3]!.indexOf(token) + 1])
+    );
+  });
+
 });
