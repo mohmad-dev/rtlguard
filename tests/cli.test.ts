@@ -76,4 +76,24 @@ describe('rtlguard CLI', () => {
     expect(await runCli(['--format', 'xml'], io)).toBe(2);
     expect(err[0]).toContain('Invalid --format');
   });
+  it('scans Vue SFCs by default and reports warnings with source locations', async () => {
+    const dir = makeTempDir('rtlguard-vue-');
+    const fixture = [
+      '<template>',
+      '  <div class="ml-4" :class="[\'pl-2\', { \'text-left\': active }]" />',
+      '  <div class="ms-4" :class="[\'ps-2\', { \'text-start\': active }]" />',
+      '</template>',
+    ].join('\n');
+    writeFileSync(join(dir, 'Menu.vue'), fixture, 'utf8');
+    const { out, io } = createMemoryIo(dir);
+    expect(await runCli([dir, '--format', 'json', '--fail-on', 'warning'], io)).toBe(1);
+    const result = JSON.parse(out.join(''));
+    expect(result.filesScanned).toBe(1);
+    expect(result.warningCount).toBe(3);
+    expect(result.diagnostics.map((d: { file: string; line: number; column: number }) =>
+      [d.file, d.line, d.column])).toEqual(
+      ['ml-4', 'pl-2', 'text-left'].map((token) => ['Menu.vue', 2, fixture.split('\n')[1]!.indexOf(token) + 1])
+    );
+  });
+
 });

@@ -106,4 +106,55 @@ export function Card() {
     ]);
   });
 
+  it('scans Vue template classes and static bindings with exact locations', () => {
+    const vue = [
+      '<template>',
+      '  <div class="ml-4 ms-2" :class="\'pl-2 text-start\'" />',
+      '  <div v-bind:class="[\'left-0\', { \'text-left\': active, \'ps-2\': true }]" />',
+      '  <div :class="{ \'md:pr-6\': enabled, \'rtl:ml-3\': flag }" />',
+      '</template>',
+    ].join('\n');
+    const diags = scanContent('components/Menu.vue', vue);
+    expect(diags.map((d) => [d.line, d.column, d.suggestion])).toEqual([
+      [2, vue.split('\n')[1]!.indexOf('ml-4') + 1, 'Replace "ml-4" with logical utility "ms-4".'],
+      [2, vue.split('\n')[1]!.indexOf('pl-2') + 1, 'Replace "pl-2" with logical utility "ps-2".'],
+      [3, vue.split('\n')[2]!.indexOf('left-0') + 1, 'Replace "left-0" with logical utility "start-0".'],
+      [3, vue.split('\n')[2]!.indexOf('text-left') + 1, 'Replace "text-left" with logical utility "text-start".'],
+      [4, vue.split('\n')[3]!.indexOf('md:pr-6') + 1, 'Replace "md:pr-6" with logical utility "md:pe-6".'],
+    ]);
+  });
+
+  it('ignores non-class attributes, comments, scripts and dynamic binding values in Vue', () => {
+    const vue = [
+      '<template>',
+      '  <!-- <div class="ml-8" /> -->',
+      '  <div data-class="pr-5" :title="\'text-left\'" :class="classes" />',
+      '  <div :class="{ \'ms-2\': mode === \'text-left\' }" />',
+      '  <div :class="\'ml-\' + size" />',
+      '  <div class="ms-4" :class="[\'ps-2\', { \'text-start\': active }]" />',
+      '</template>',
+      '<script setup>const html = \'<div class="ml-9" />\';</script>',
+      '<style>.x::before { content: \'class="mr-3"\'; }</style>',
+    ].join('\n');
+    expect(scanContent('components/Menu.vue', vue)).toEqual([]);
+  });
+
+  it('supports nested template bindings and skips strings inside conditions', () => {
+    const vue = [
+      '<template>',
+      '  <template v-if="ready">',
+      '    <div :class="[\'space-x-4 rtl:space-x-reverse\',',
+      '      { \'border-l\': check(\'a,b\', [1, 2]), \'ps-2\': true },',
+      '      [\'right-0\', dynamicClass]]" />',
+      '  </template>',
+      '  <div class="text-right" />',
+      '</template>',
+    ].join('\n');
+    expect(scanContent('components/Menu.vue', vue).map((d) => d.suggestion)).toEqual([
+      'Replace "border-l" with logical utility "border-s".',
+      'Replace "right-0" with logical utility "end-0".',
+      'Replace "text-right" with logical utility "text-end".',
+    ]);
+  });
+
 });

@@ -99,6 +99,102 @@ interface ClassSegment {
   offset: number;
 }
 
+// Split literal array/object members without interpreting their expressions.
+// Quoted text and nested brackets can contain commas of their own.
+function splitBindingMembers(value: string): ClassSegment[] | null {
+  const members: ClassSegment[] = [];
+  const closing: string[] = [];
+  let quote = '';
+  let start = 0;
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i] ?? '';
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = '';
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '\x60') quote = c;
+    else if (c === '/' && (value[i + 1] === '/' || value[i + 1] === '*')) return null;
+    else if (c === '(' || c === '[' || c === '{') {
+      closing.push(c === '(' ? ')' : c === '[' ? ']' : '}');
+    } else if (c === ')' || c === ']' || c === '}') {
+      if (closing.pop() !== c) return null;
+    } else if (c === ',' && closing.length === 0) {
+      members.push({ value: value.slice(start, i), offset: start });
+      start = i + 1;
+    }
+  }
+  if (quote || closing.length) return null;
+  members.push({ value: value.slice(start), offset: start });
+  return members;
+}
+
+// Only statically readable class strings, array items and quoted object keys.
+// Do not treat arbitrary JS strings in conditions/calls as class names.
+function extractVueBinding(value: string, offset: number, depth = 0): ClassSegment[] {
+  if (depth > 20) return [];
+  const trimmed = value.trim();
+  const start = offset + value.length - value.trimStart().length;
+  const literal = /^(["'])((?:(?!\1|\\)[\s\S])*)\1$/.exec(trimmed);
+  if (literal) return [{ value: literal[2] ?? '', offset: start + 1 }];
+  const array = trimmed.startsWith('[') && trimmed.endsWith(']');
+  const object = trimmed.startsWith('{') && trimmed.endsWith('}');
+  if (!array && !object) return [];
+  const members = splitBindingMembers(trimmed.slice(1, -1));
+  if (!members) return [];
+  const result: ClassSegment[] = [];
+  for (const member of members) {
+    const memberOffset = start + 1 + member.offset;
+    if (array) {
+      result.push(...extractVueBinding(member.value, memberOffset, depth + 1));
+    } else {
+      const key = /^\s*(["'])((?:(?!\1|\\)[\s\S])*)\1\s*:/.exec(member.value);
+      if (key) {
+        const whitespace = member.value.length - member.value.trimStart().length;
+        result.push({ value: key[2] ?? '', offset: memberOffset + whitespace + 1 });
+      }
+    }
+  }
+  return result;
+}
+
+function extractVueClassSegments(content: string): ClassSegment[] {
+  const segments: ClassSegment[] = [];
+  // Mask non-template code and comments, retaining absolute offsets.
+  const masked = content.replace(
+    /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+    (block) => ' '.repeat(block.length)
+  );
+  const tags = /<\/?[A-Za-z][\w:.-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g;
+  let depth = 0;
+  for (const tag of masked.matchAll(tags)) {
+    const text = tag[0];
+    if (/^<\/template\s*>$/i.test(text)) {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (text.startsWith('</')) continue;
+    const template = /^<template(?=[\s/>])/i.test(text);
+    if (template) {
+      if (!/\/>$/.test(text)) depth++;
+    }
+    if (depth === 0) continue;
+    // Consume each entire attribute, including unrelated quoted values.
+    const attributes = /\s+([^\s=/>]+)(?:\s*=\s*(?:(["'])([\s\S]*?)\2|([^\s>]+)))?/g;
+    for (const attr of text.matchAll(attributes)) {
+      const name = attr[1];
+      if (name !== 'class' && name !== ':class' && name !== 'v-bind:class') continue;
+      const value = attr[3] ?? attr[4];
+      if (value === undefined) continue;
+      const offset = (tag.index ?? 0) + (attr.index ?? 0) +
+        attr[0].length - value.length - (attr[2] ? 1 : 0);
+      if (name === 'class') segments.push({ value, offset });
+      else if (attr[2]) segments.push(...extractVueBinding(value, offset));
+    }
+  }
+  return segments;
+}
+
 function extractClassSegments(content: string): ClassSegment[] {
   const segments: ClassSegment[] = [];
 
@@ -152,7 +248,9 @@ export function checkLogicalTailwind(
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const seenOffsets = new Set<number>();
-  const segments = extractClassSegments(content);
+  const segments = filePath.toLowerCase().endsWith('.vue')
+    ? extractVueClassSegments(content)
+    : extractClassSegments(content);
 
   for (const seg of segments) {
     const segmentTokens = new Set(seg.value.match(/\S+/g) ?? []);
