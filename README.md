@@ -5,7 +5,7 @@
 [![Node >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/mohmad-dev/rtlguard/blob/main/LICENSE)
 
-Zero-dependency automated **RTL**, **CSS logical properties**, **safe bidi**, and **i18n/broken-text** checker for CI — built for **Next.js / React** and **Laravel / Inertia** codebases.
+Zero-dependency automated **RTL**, **CSS logical properties**, **safe bidi**, and **i18n/broken-text** checker for CI — built for **Next.js / React**, **Laravel / Inertia**, and **Vue / Nuxt** codebases.
 
 ---
 
@@ -24,7 +24,7 @@ RTLGuard catches all of these in **one zero-dependency CLI & TypeScript API** wi
 
 ## Quick Start
 
-Run directly in any Next.js, React, or Laravel/Inertia repository:
+Run directly in any Next.js, React, Laravel/Inertia, or Vue/Nuxt repository:
 
 ```bash
 npx @mohmad-dev/rtlguard
@@ -88,6 +88,25 @@ node dist/cli.js examples/demo
 | --- | --- |
 | **Next.js / React** | `.tsx`, `.jsx`, `.ts`, `.js`, `.css`, `.scss`, inline `style={{ ... }}`, Tailwind (`className`, `clsx`, `cn`, `twMerge`, `cva`), `app/layout.tsx` `<html>`, `messages/*.json`, `locales/<lang>/*.json`, `public/locales/<lang>/*.json` |
 | **Laravel / Inertia** | `.blade.php`, `.vue`, `.tsx`, `.jsx`, `.css`, `.scss`, Tailwind `class="..."`, `resources/views/app.blade.php` `<html>`, `lang/en.json` ↔ `lang/ar.json`, `lang/en/*.json` ↔ `lang/ar/*.json`, `:param` placeholders |
+| **Vue / Nuxt** | `.vue` single-file components, including template `class`, `:class`, and `v-bind:class` literal strings, arrays and quoted object keys; existing JSON locale layouts and standalone styles |
+
+### Vue / Nuxt example
+
+Run `npx rtlguard` from your project's root. Vue single-file components are
+scanned by default (generated `.nuxt` directories are ignored).
+
+```vue
+<template>
+  <!-- Before -->
+  <div class="ml-4" :class="['pl-2', { 'text-left': active }]" />
+  <!-- After -->
+  <div class="ms-4" :class="['ps-2', { 'text-start': active }]" />
+</template>
+```
+
+The checker reports source-file locations for static template classes and
+statically readable bindings. It does not evaluate computed values, arbitrary
+JavaScript expressions, escaped class strings or preprocessed templates.
 
 ---
 
@@ -96,7 +115,7 @@ node dist/cli.js examples/demo
 | Rule ID | Category | Default | What It Catches |
 | --- | --- | --- | --- |
 | `logical/css-physical-property` | Logical CSS | `warning` | Physical CSS (`margin-left`, `padding-right`, `left`, `text-align: left`, etc.) & React inline styles (`marginLeft`), skipping `[dir="rtl"]` / `:dir(rtl)` blocks |
-| `logical/tailwind-physical-class` | Logical CSS | `warning` | Physical Tailwind classes (`ml-*`, `mr-*`, `pl-*`, `pr-*`, `left-*`, `right-*`, `text-left`, `border-l`, `rounded-tl-*`, etc.) with exact logical replacements, skipping `rtl:` / `ltr:` variants; flags horizontal `space-x-*` and `divide-x-*` without their reverse companion |
+| `logical/tailwind-physical-class` | Logical CSS | `warning` | Physical Tailwind classes (`ml-*`, `mr-*`, `pl-*`, `pr-*`, `left-*`, `right-*`, `text-left`, `border-l`, `rounded-tl-*`, etc.) with exact logical replacements, skipping `rtl:` / `ltr:` variants; flags horizontal `space-x-*` and `divide-x-*` without their reverse companion; supports static Vue template class bindings |
 | `bidi/unsafe-control-chars` | Bidi | `error` | Trojan Source overrides (`U+202D`, `U+202E`) and unbalanced embedding/isolate marks (`U+202A–U+202C`, `U+2066–U+2069`) |
 | `bidi/missing-html-dir` | Bidi | `error` | `<html>` tags missing an explicit `dir` attribute (`dir="rtl" \| "ltr" \| {dir}`) |
 | `bidi/hardcoded-ltr-on-rtl-context` | Bidi | `warning` | `unicode-bidi: bidi-override` in CSS or hardcoded `dir="ltr"` on `<html>`/`<body>`/`<main>` in files with RTL/Arabic context |
