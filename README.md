@@ -5,7 +5,7 @@
 [![Node >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/mohmad-dev/rtlguard/blob/main/LICENSE)
 
-Zero-dependency automated **RTL**, **CSS logical properties**, **safe bidi**, and **i18n/broken-text** checker for CI — built for **Next.js / React**, **Laravel / Inertia**, **Vue / Nuxt**, **Svelte / SvelteKit**, and **Astro** codebases.
+Zero-dependency automated **RTL**, **CSS logical properties**, **safe bidi**, and **i18n/broken-text** checker for CI — built for **Next.js / React**, **Laravel / Inertia**, **Vue / Nuxt**, **Svelte / SvelteKit**, and **Astro** / **MDX** codebases.
 
 ---
 
