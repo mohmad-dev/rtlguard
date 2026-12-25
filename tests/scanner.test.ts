@@ -100,4 +100,22 @@ describe('scanner integration', () => {
     expect(res.localePairsScanned).toBe(1);
     expect(res.diagnostics).toEqual([]);
   });
+
+  it('discovers SvelteKit components and skips generated .svelte-kit files', () => {
+    const root = makeTempDir('rtlguard-svelte-');
+    mkdirSync(join(root, 'src/routes'), { recursive: true });
+    mkdirSync(join(root, '.svelte-kit'), { recursive: true });
+    writeFileSync(
+      join(root, 'src/routes/+page.svelte'),
+      '<div class="ml-4" class:text-right={active} />',
+      'utf8'
+    );
+    writeFileSync(join(root, '.svelte-kit/generated.svelte'), '<div class="pl-5" />', 'utf8');
+    const result = scanProject({ rootDir: root });
+    expect(result.filesScanned).toBe(1);
+    expect(result.diagnostics.map((d) => [d.file, d.suggestion])).toEqual([
+      ['src/routes/+page.svelte', 'Replace "ml-4" with logical utility "ms-4".'],
+      ['src/routes/+page.svelte', 'Replace "text-right" with logical utility "text-end".'],
+    ]);
+  });
 });

@@ -96,4 +96,19 @@ describe('rtlguard CLI', () => {
     );
   });
 
+  it('reports Svelte class warnings through the CLI and honors fail-on warning', async () => {
+    const dir = makeTempDir('rtlguard-svelte-');
+    const fixture = '<div class="ml-4" class:text-left={active} class:ms-2={ready} />';
+    writeFileSync(join(dir, 'Menu.svelte'), fixture, 'utf8');
+    const { out, io } = createMemoryIo(dir);
+    expect(await runCli([dir, '--format', 'json', '--fail-on', 'warning'], io)).toBe(1);
+    const result = JSON.parse(out.join(''));
+    expect(result.filesScanned).toBe(1);
+    expect(result.warningCount).toBe(2);
+    expect(result.diagnostics.map((d: { file: string; line: number; column: number }) =>
+      [d.file, d.line, d.column])).toEqual(
+      ['ml-4', 'text-left'].map((token) => ['Menu.svelte', 1, fixture.indexOf(token) + 1])
+    );
+  });
+
 });
