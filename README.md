@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/mohmad-dev/rtlguard/actions/workflows/ci.yml/badge.svg)](https://github.com/mohmad-dev/rtlguard/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/%40mohmad-dev%2Frtlguard)](https://www.npmjs.com/package/@mohmad-dev/rtlguard)
+[![Node >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/mohmad-dev/rtlguard/blob/main/LICENSE)
 
 Zero-dependency automated **RTL**, **CSS logical properties**, **safe bidi**, and **i18n/broken-text** checker for CI — built for **Next.js / React** and **Laravel / Inertia** codebases.
@@ -35,6 +36,48 @@ Or install as a dev dependency:
 npm install -D @mohmad-dev/rtlguard
 npx rtlguard --init
 npx rtlguard
+```
+
+---
+
+## Demo (real output)
+
+The repo ships a small intentionally-broken project in [`examples/demo`](examples/demo). This is the unedited output of `node dist/cli.js examples/demo` (exit code `1`):
+
+```text
+app/contact.tsx
+  1:30  warn   [bidi/unisolated-mixed-interpolation] <input type="tel"> is missing `dir="ltr"` (phone/email/URL inputs scramble in RTL without explicit LTR direction).
+           fix: Add `dir="ltr"` to <input type="tel"> (and use `text-start` or `rtl:text-right` if right alignment is desired).
+
+app/layout.tsx
+  3:5  error  [bidi/missing-html-dir] Root <html> element is missing a `dir` attribute (`dir="rtl" | "ltr" | {dir}`).
+           fix: Add an explicit `dir` attribute to <html> (e.g. `dir={locale === "ar" ? "rtl" : "ltr"}` or `dir="{{ app()->getLocale() === 'ar' ? 'rtl' : 'ltr' }}"`).
+  4:29  warn   [logical/tailwind-physical-class] Physical Tailwind utility "ml-4" does not flip automatically in RTL.
+           fix: Replace "ml-4" with logical utility "ms-4".
+  4:34  warn   [logical/tailwind-physical-class] Physical Tailwind utility "text-left" does not flip automatically in RTL.
+           fix: Replace "text-left" with logical utility "text-start".
+
+messages/ar.json
+  1:1  error  [i18n/missing-translation-keys] Missing translation key "bye" for RTL locale "ar" (defined in messages/en.json).
+           fix: Add "bye" translated into "ar".
+  2:1  error  [i18n/broken-interpolation-placeholders] Interpolation placeholder mismatch for key "hello": expected [{name}], found [{user}].
+           fix: Keep placeholders identical to messages/en.json: {name}.
+
+styles.css
+  2:3  warn   [logical/css-physical-property] Physical CSS property "margin-left" does not flip automatically in RTL.
+           fix: Replace "margin-left" with logical property "margin-inline-start".
+  3:3  warn   [logical/css-physical-property] Physical CSS value "text-align: right" is direction-dependent.
+           fix: Use "text-align: end" for automatic RTL/LTR adaptation.
+
+RTLGuard summary: 3 error(s), 5 warning(s) across 5 file(s) and 1 locale pair(s) (8ms).
+```
+
+Reproduce it yourself:
+
+```bash
+git clone https://github.com/mohmad-dev/rtlguard && cd rtlguard
+npm ci && npm run build
+node dist/cli.js examples/demo
 ```
 
 ---
@@ -206,6 +249,28 @@ const virtualResult = scanFiles([
   { path: 'messages/ar.json', content: '{"hello":"مرحباً {name}"}' },
 ]);
 ```
+
+---
+
+## Limitations
+
+- RTLGuard is a **static, pattern-based checker**. It does not render pages, so it cannot catch every visual RTL bug; treat it as a CI safety net alongside visual review.
+- Locale checks compare `baseLocale` (default `en`) against the configured RTL locales (default `ar,he,fa,ur`) using the file layouts listed under *Framework Support*; other i18n layouts are not scanned.
+- The "untranslated value" check is a heuristic and may need `rtlguard-ignore` suppressions for brand names or technical terms.
+- Physical CSS/Tailwind findings are `warning`s by default because some directional styling is intentional.
+
+---
+
+## Development
+
+```bash
+npm ci
+npm run typecheck
+npm test
+npm run build
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution workflow.
 
 ---
 
