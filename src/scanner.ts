@@ -22,7 +22,7 @@ import type {
 } from './types.js';
 
 const STYLE_EXTS = ['.css', '.scss', '.sass', '.less'];
-const MARKUP_EXTS = ['.tsx', '.jsx', '.blade.php', '.vue', '.svelte', '.astro', '.html'];
+const MARKUP_EXTS = ['.tsx', '.jsx', '.blade.php', '.vue', '.svelte', '.astro', '.html', '.mdx'];
 const SCRIPT_EXTS = ['.ts', '.js', '.mjs', '.cjs'];
 const ALL_SCANNABLE_EXTS = [...STYLE_EXTS, ...MARKUP_EXTS, ...SCRIPT_EXTS, '.json'];
 
@@ -70,6 +70,14 @@ function shouldIgnore(relPosixPath: string, ignorePatterns: string[]): boolean {
   return false;
 }
 
+function maskMarkdownCode(content: string): string {
+  const blank = (s: string) => s.replace(/./g, ' ');
+  return content
+    .replace(/```[\s\S]*?```/g, blank)
+    .replace(/~~~[\s\S]*?~~~/g, blank)
+    .replace(/`[^`]+`/g, blank);
+}
+
 export function scanContent(
   filePath: string,
   content: string,
@@ -102,14 +110,15 @@ export function scanContent(
       rawDiagnostics.push(...checkHardcodedLtrOnRtlContext(normPath, content, hardcodedLtrSev, true));
     }
   } else if (isMarkupFile(normPath)) {
+    const markupContent = normPath.toLowerCase().endsWith('.mdx') ? maskMarkdownCode(content) : content;
     if (logicalCssSev) {
       rawDiagnostics.push(...checkInlineStylePhysicalProps(normPath, content, logicalCssSev));
     }
     if (logicalTwSev) {
-      rawDiagnostics.push(...checkLogicalTailwind(normPath, content, logicalTwSev));
+      rawDiagnostics.push(...checkLogicalTailwind(normPath, markupContent, logicalTwSev));
     }
     if (missingDirSev) {
-      rawDiagnostics.push(...checkMissingHtmlDir(normPath, content, missingDirSev));
+      rawDiagnostics.push(...checkMissingHtmlDir(normPath, markupContent, missingDirSev));
     }
     if (hardcodedLtrSev) {
       rawDiagnostics.push(...checkHardcodedLtrOnRtlContext(normPath, content, hardcodedLtrSev, false));

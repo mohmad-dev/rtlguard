@@ -137,3 +137,24 @@ describe('scanner integration', () => {
     ]);
   });
 });
+
+
+describe('MDX scanning', () => {
+  it('flags static className and skips fenced/inline code and dynamic expressions', () => {
+    const content = [
+      '# Guide',
+      '<div className="ml-4 text-left" />',
+      '```mdx',
+      '<div className="pl-5" />',
+      '```',
+      'Use `<span className="pr-2" />` inline.',
+      '<div className={dynamic} />',
+    ].join('\n');
+    const res = scanFiles([{ path: 'docs/page.mdx', content }]);
+    expect(res.filesScanned).toBe(1);
+    expect(res.diagnostics.map((d) => d.suggestion)).toEqual([
+      'Replace "ml-4" with logical utility "ms-4".',
+      'Replace "text-left" with logical utility "text-start".',
+    ]);
+  });
+});
