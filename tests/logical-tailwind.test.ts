@@ -157,4 +157,57 @@ export function Card() {
     ]);
   });
 
+  it('scans Svelte static classes and class directives with exact locations', () => {
+    const lines = [
+      '<section class="ml-4 ms-2 rtl:pr-3">',
+      "  <div class='text-left' class:pr-6={count > 1} />",
+      '  <div class:ml-4={ready} class:ms-4={ready} />',
+      '  <div',
+      '    class="space-x-2 rtl:space-x-reverse"',
+      '    class:border-l={enabled}',
+      '  />',
+      '</section>',
+    ];
+    const diags = scanContent('components/Menu.svelte', lines.join('\n'));
+    expect(diags.map((d) => [d.file, d.line, d.column, d.suggestion])).toEqual([
+      ['components/Menu.svelte', 1, lines[0]!.indexOf('ml-4') + 1, 'Replace "ml-4" with logical utility "ms-4".'],
+      ['components/Menu.svelte', 2, lines[1]!.indexOf('text-left') + 1, 'Replace "text-left" with logical utility "text-start".'],
+      ['components/Menu.svelte', 2, lines[1]!.indexOf('pr-6') + 1, 'Replace "pr-6" with logical utility "pe-6".'],
+      ['components/Menu.svelte', 3, lines[2]!.indexOf('ml-4') + 1, 'Replace "ml-4" with logical utility "ms-4".'],
+      ['components/Menu.svelte', 6, lines[5]!.indexOf('border-l') + 1, 'Replace "border-l" with logical utility "border-s".'],
+    ]);
+  });
+
+  it('ignores logical Svelte classes and dynamic expressions outside statically readable names', () => {
+    const svelte = [
+      '<script>const html = \'<div class="ml-9" />\';</script>',
+      '<style>.x::before { content: \'class="mr-3"\'; }</style>',
+      '<!-- <div class="ml-8" class:pr-4={true} /> -->',
+      '<div data-class="pr-5" title=\'class="text-left"\' class:ms-4={ready} />',
+      '<div class={active ? "ml-2" : "pr-3"} />',
+      '<div class="ml-{size} {active ? "text-left" : ""}" />',
+      '<div data-value={{ html: \'<div class="pl-4" />\' }} {...props} class="text-start" />',
+      '{@html \'<span class="ml-4">Text</span>\'}',
+      '{@html `outer ${`<div class="mr-7">${label}</div>`}`}',
+      '<div class="ms-4 ps-2 rtl:ml-3" class:me-4={value > 0} />',
+    ].join('\n');
+    expect(scanContent('components/Menu.svelte', svelte)).toEqual([]);
+  });
+
+  it('continues scanning after Svelte control blocks and nested expressions', () => {
+    const svelte = [
+      '{#if count > 0}',
+      '  <div data-value={{ label: "}", nested: { key: ">" } }}',
+      '    class:pr-2={check(/* } */ count) && count > 1}',
+      '    class=ml-4/>',
+      '{/if}',
+      '  <div class="text-right" />',
+    ].join('\r\n');
+    expect(scanContent('components/Menu.svelte', svelte).map((d) => [d.line, d.suggestion])).toEqual([
+      [3, 'Replace "pr-2" with logical utility "pe-2".'],
+      [4, 'Replace "ml-4" with logical utility "ms-4".'],
+      [6, 'Replace "text-right" with logical utility "text-end".'],
+    ]);
+  });
+
 });

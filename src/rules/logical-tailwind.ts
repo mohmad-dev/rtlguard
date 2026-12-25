@@ -195,6 +195,90 @@ function extractVueClassSegments(content: string): ClassSegment[] {
   return segments;
 }
 
+// Find the end of a Svelte expression without interpreting it.
+// Strings, comments and nested braces may contain markup-like text.
+function skipSvelteExpression(content: string, start: number): number {
+  const closing = ['}'];
+  for (let i = start + 1; i < content.length; i++) {
+    const c = content[i] ?? '';
+    const end = closing[closing.length - 1];
+    if (end !== '}') {
+      if (c === '\\') i++;
+      else if (c === end) closing.pop();
+      else if (end === '\x60' && c === '$' && content[i + 1] === '{') {
+        closing.push('}');
+        i++;
+      }
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '\x60') {
+      closing.push(c);
+    } else if (c === '/' && content[i + 1] === '/') {
+      i = content.indexOf('\n', i + 2);
+      if (i === -1) return -1;
+    } else if (c === '/' && content[i + 1] === '*') {
+      i = content.indexOf('*/', i + 2);
+      if (i === -1) return -1;
+      i++;
+    } else if (c === '{') {
+      closing.push('}');
+    } else if (c === '}') {
+      closing.pop();
+      if (closing.length === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+function extractSvelteClassSegments(content: string): ClassSegment[] {
+  const segments: ClassSegment[] = [];
+  const markup = content.replace(
+    /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+    (block) => ' '.repeat(block.length)
+  );
+
+  // Retain expression delimiters and absolute offsets, but mask their bodies
+  // so quotes, greater-than signs and markup in JavaScript don't become tags.
+  let masked = '';
+  let cursor = 0;
+  for (let start = markup.indexOf('{'); start !== -1; start = markup.indexOf('{', cursor)) {
+    const end = skipSvelteExpression(markup, start);
+    masked += markup.slice(cursor, start);
+    if (end === -1) {
+      masked += ' '.repeat(markup.length - start);
+      cursor = markup.length;
+      break;
+    }
+    masked += '{' + ' '.repeat(end - start - 2) + '}';
+    cursor = end;
+  }
+  masked += markup.slice(cursor);
+
+  const tags = /<[A-Za-z][\w:.-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g;
+  for (const tag of masked.matchAll(tags)) {
+    // Consume unrelated attributes and spread expressions as a whole.
+    const attributes = /\s+(?:\{[^}]*\}|([^\s=/>]+)(?:\s*=\s*(?:(["'])([\s\S]*?)\2|(\{[^}]*\})|([^\s>]+?)(?=\s|\/?>|$)))?)/g;
+    for (const attr of tag[0].matchAll(attributes)) {
+      const name = attr[1];
+      if (!name) continue;
+      const attrOffset = (tag.index ?? 0) + (attr.index ?? 0);
+      if (name.startsWith('class:') && name.length > 6) {
+        // The directive's name is static even when its condition is dynamic.
+        segments.push({
+          value: name.slice(6),
+          offset: attrOffset + attr[0].indexOf(name) + 6,
+        });
+      } else if (name === 'class') {
+        const value = attr[3] ?? attr[4] ?? attr[5];
+        if (value === undefined || value.includes('{')) continue;
+        const offset = attrOffset + attr[0].length - value.length - (attr[2] ? 1 : 0);
+        segments.push({ value, offset });
+      }
+    }
+  }
+  return segments;
+}
+
 function extractClassSegments(content: string): ClassSegment[] {
   const segments: ClassSegment[] = [];
 
@@ -248,9 +332,12 @@ export function checkLogicalTailwind(
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const seenOffsets = new Set<number>();
-  const segments = filePath.toLowerCase().endsWith('.vue')
+  const lower = filePath.toLowerCase();
+  const segments = lower.endsWith('.vue')
     ? extractVueClassSegments(content)
-    : extractClassSegments(content);
+    : lower.endsWith('.svelte')
+      ? extractSvelteClassSegments(content)
+      : extractClassSegments(content);
 
   for (const seg of segments) {
     const segmentTokens = new Set(seg.value.match(/\S+/g) ?? []);

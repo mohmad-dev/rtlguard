@@ -22,7 +22,7 @@ import type {
 } from './types.js';
 
 const STYLE_EXTS = ['.css', '.scss', '.sass', '.less'];
-const MARKUP_EXTS = ['.tsx', '.jsx', '.blade.php', '.vue', '.html'];
+const MARKUP_EXTS = ['.tsx', '.jsx', '.blade.php', '.vue', '.svelte', '.html'];
 const SCRIPT_EXTS = ['.ts', '.js', '.mjs', '.cjs'];
 const ALL_SCANNABLE_EXTS = [...STYLE_EXTS, ...MARKUP_EXTS, ...SCRIPT_EXTS, '.json'];
 
