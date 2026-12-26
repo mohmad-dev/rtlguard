@@ -7,7 +7,7 @@ import { formatReport } from './formatters.js';
 import { scanProject } from './scanner.js';
 import type { ReportFormat, RtlGuardConfig, RuleId, Severity } from './types.js';
 
-export const CLI_VERSION = '1.8.0';
+export const CLI_VERSION = '1.9.0';
 
 export function getHelpText(): string {
   return [
