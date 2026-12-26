@@ -136,6 +136,18 @@ describe('scanner integration', () => {
       ['src/pages/index.astro', 'Replace "text-left" with logical utility "text-start".'],
     ]);
   });
+
+  it('discovers Rails ERB templates with and without compound extensions', () => {
+    const root = makeTempDir('rtlguard-erb-');
+    mkdirSync(join(root, 'app/views'), { recursive: true });
+    writeFileSync(join(root, 'app/views/index.html.erb'), '<div class="ml-4 <%= extra %>" />', 'utf8');
+    writeFileSync(join(root, 'app/views/clean.erb'), '<div class="ms-4 text-start" />', 'utf8');
+    const result = scanProject({ rootDir: root });
+    expect(result.filesScanned).toBe(2);
+    expect(result.diagnostics.map((d) => [d.file, d.suggestion])).toEqual([
+      ['app/views/index.html.erb', 'Replace "ml-4" with logical utility "ms-4".'],
+    ]);
+  });
 });
 
 

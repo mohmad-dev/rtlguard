@@ -312,14 +312,22 @@ function maskTemplateExpressions(markup: string, framework: 'svelte' | 'astro'):
   return masked;
 }
 
-function extractTemplateClassSegments(content: string, framework: 'svelte' | 'astro'): ClassSegment[] {
+function maskErbCode(content: string): string {
+  // Mask Ruby expressions, statements and comments before looking for tags.
+  // A non-whitespace marker preserves both offsets and token boundaries:
+  // ml-<%= size %> and mr-4<%= suffix %> are not static class names.
+  return content.replace(/<%[\s\S]*?(?:%>|$)/g, (block) => '\0'.repeat(block.length));
+}
+
+function extractTemplateClassSegments(content: string, framework: 'svelte' | 'astro' | 'erb'): ClassSegment[] {
   const segments: ClassSegment[] = [];
-  const template = framework === 'astro' ? maskAstroFrontmatter(content) : content;
+  const template = framework === 'astro' ? maskAstroFrontmatter(content)
+    : framework === 'erb' ? maskErbCode(content) : content;
   const markup = template.replace(
     /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
     (block) => ' '.repeat(block.length)
   );
-  const masked = maskTemplateExpressions(markup, framework);
+  const masked = framework === 'erb' ? markup : maskTemplateExpressions(markup, framework);
   const tags = /<[A-Za-z][\w:.-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g;
   for (const tag of masked.matchAll(tags)) {
     // Consume unrelated attributes and spread expressions as a whole.
@@ -337,11 +345,16 @@ function extractTemplateClassSegments(content: string, framework: 'svelte' | 'as
       } else if (name === 'class') {
         const value = attr[3] ?? attr[4] ?? attr[5];
         if (value === undefined) continue;
-        // Astro supports only static quoted class attributes here, not
-        // class={...} or class:list={...}; Svelte also checks unquoted values.
-        if (framework === 'astro' ? !attr[2] : value.includes('{')) continue;
+        // Astro and ERB only support quoted class attributes here;
+        // Svelte also checks unquoted values.
+        if (framework === 'svelte' ? value.includes('{') : !attr[2]) continue;
         const offset = attrOffset + attr[0].length - value.length - (attr[2] ? 1 : 0);
-        segments.push({ value, offset });
+        // Blank entire interpolated tokens but retain the remaining classes
+        // in this attribute, including any RTL reverse companions.
+        const staticValue = framework === 'erb'
+          ? value.replace(/\S+/g, (token) => token.includes('\0') ? ' '.repeat(token.length) : token)
+          : value;
+        segments.push({ value: staticValue, offset });
       }
     }
   }
@@ -408,7 +421,9 @@ export function checkLogicalTailwind(
       ? extractTemplateClassSegments(content, 'svelte')
       : lower.endsWith('.astro')
         ? extractTemplateClassSegments(content, 'astro')
-        : extractClassSegments(content);
+        : lower.endsWith('.erb')
+          ? extractTemplateClassSegments(content, 'erb')
+          : extractClassSegments(content);
 
   for (const seg of segments) {
     const segmentTokens = new Set(seg.value.match(/\S+/g) ?? []);
