@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.7.0 — 2026-12-26
+
+- Scan Handlebars static `class` attributes in `.hbs` templates for physical Tailwind utilities (report-only). Thanks @IrisBud for this contribution in PR #15!
+
 ## v1.6.0 — 2026-12-26
 
 - Scan Rails ERB static `class` attributes in `.erb`/`.html.erb` templates for physical Tailwind utilities (report-only). Thanks @StillnWater for this contribution in PR #13!
