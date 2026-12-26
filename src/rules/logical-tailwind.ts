@@ -326,25 +326,62 @@ function maskHandlebars(content: string): string {
     (block) => '\0'.repeat(block.length));
 }
 
-function maskTwig(content: string): string {
-  // Match comments first so nested expressions or tags inside them stay masked.
-  // Keep a null-byte marker so dynamic class attributes are skipped as a whole
-  // without shifting source offsets.
-  return content.replace(/\{#[\s\S]*?(?:#\}|$)|\{%[\s\S]*?(?:%\}|$)|\{\{[\s\S]*?(?:\}\}|$)/g,
-    (block) => '\0'.repeat(block.length));
+function maskTwigLike(content: string): string {
+  // Twig and Nunjucks share these template delimiters. Mask comments first
+  // as a whole; expression and statement delimiters inside quoted strings
+  // are literal text, not the end of the template block.
+  const openings = /\{[#%{]/g;
+  let masked = '';
+  let cursor = 0;
+  for (let opening = openings.exec(content); opening; opening = openings.exec(content)) {
+    const start = opening.index;
+    const kind = opening[0][1];
+    const closing = kind === '#' ? '#}' : kind === '%' ? '%}' : '}}';
+    let end = content.length;
+    if (kind === '#') {
+      const close = content.indexOf(closing, start + 2);
+      if (close !== -1) end = close + 2;
+    } else {
+      let quote = '';
+      let braceDepth = 0;
+      for (let i = start + 2; i < content.length; i++) {
+        const c = content[i];
+        if (quote) {
+          if (c === '\\') i++;
+          else if (c === quote) quote = '';
+        } else if (c === '"' || c === "'") {
+          quote = c;
+        } else if (c === '{') {
+          braceDepth++;
+        } else if (c === '}' && braceDepth > 0) {
+          braceDepth--;
+        } else if (content.startsWith(closing, i)) {
+          end = i + 2;
+          break;
+        }
+      }
+    }
+    // Null markers preserve absolute offsets and let the extractor skip any
+    // class attribute containing a template block. Mask incomplete blocks
+    // through the end of the file.
+    masked += content.slice(cursor, start) + '\0'.repeat(end - start);
+    cursor = end;
+    openings.lastIndex = end;
+  }
+  return masked + content.slice(cursor);
 }
 
-function extractTemplateClassSegments(content: string, framework: 'svelte' | 'astro' | 'erb' | 'hbs' | 'twig'): ClassSegment[] {
+function extractTemplateClassSegments(content: string, framework: 'svelte' | 'astro' | 'erb' | 'hbs' | 'twig-like'): ClassSegment[] {
   const segments: ClassSegment[] = [];
   const template = framework === 'astro' ? maskAstroFrontmatter(content)
     : framework === 'erb' ? maskErbCode(content)
     : framework === 'hbs' ? maskHandlebars(content)
-    : framework === 'twig' ? maskTwig(content) : content;
+    : framework === 'twig-like' ? maskTwigLike(content) : content;
   const markup = template.replace(
     /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
     (block) => ' '.repeat(block.length)
   );
-  const masked = framework === 'erb' || framework === 'hbs' || framework === 'twig' ? markup : maskTemplateExpressions(markup, framework);
+  const masked = framework === 'erb' || framework === 'hbs' || framework === 'twig-like' ? markup : maskTemplateExpressions(markup, framework);
   const tags = /<[A-Za-z][\w:.-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g;
   for (const tag of masked.matchAll(tags)) {
     // Consume unrelated attributes and spread expressions as a whole.
@@ -362,8 +399,8 @@ function extractTemplateClassSegments(content: string, framework: 'svelte' | 'as
       } else if (name === 'class') {
         const value = attr[3] ?? attr[4] ?? attr[5];
         if (value === undefined) continue;
-        if ((framework === 'hbs' || framework === 'twig') && value.includes('\0')) continue;
-        // Astro, ERB, Handlebars and Twig only support quoted class attributes here;
+        if ((framework === 'hbs' || framework === 'twig-like') && value.includes('\0')) continue;
+        // Astro, ERB, Handlebars, Twig and Nunjucks only support quoted class attributes here;
         // Svelte also checks unquoted values.
         if (framework === 'svelte' ? value.includes('{') : !attr[2]) continue;
         const offset = attrOffset + attr[0].length - value.length - (attr[2] ? 1 : 0);
@@ -443,8 +480,8 @@ export function checkLogicalTailwind(
           ? extractTemplateClassSegments(content, 'erb')
           : lower.endsWith('.hbs')
             ? extractTemplateClassSegments(content, 'hbs')
-            : lower.endsWith('.twig')
-              ? extractTemplateClassSegments(content, 'twig')
+            : lower.endsWith('.twig') || lower.endsWith('.njk')
+              ? extractTemplateClassSegments(content, 'twig-like')
               : extractClassSegments(content);
 
   for (const seg of segments) {
