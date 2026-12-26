@@ -319,15 +319,23 @@ function maskErbCode(content: string): string {
   return content.replace(/<%[\s\S]*?(?:%>|$)/g, (block) => '\0'.repeat(block.length));
 }
 
-function extractTemplateClassSegments(content: string, framework: 'svelte' | 'astro' | 'erb'): ClassSegment[] {
+function maskHandlebars(content: string): string {
+  // Match long comments first: they can contain other Handlebars expressions.
+  // Keep a marker so a dynamic class attribute can be skipped as a whole.
+  return content.replace(/\{\{!--[\s\S]*?(?:--\}\}|$)|\{\{\{[\s\S]*?(?:\}\}\}|$)|\{\{[\s\S]*?(?:\}\}|$)/g,
+    (block) => '\0'.repeat(block.length));
+}
+
+function extractTemplateClassSegments(content: string, framework: 'svelte' | 'astro' | 'erb' | 'hbs'): ClassSegment[] {
   const segments: ClassSegment[] = [];
   const template = framework === 'astro' ? maskAstroFrontmatter(content)
-    : framework === 'erb' ? maskErbCode(content) : content;
+    : framework === 'erb' ? maskErbCode(content)
+    : framework === 'hbs' ? maskHandlebars(content) : content;
   const markup = template.replace(
     /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
     (block) => ' '.repeat(block.length)
   );
-  const masked = framework === 'erb' ? markup : maskTemplateExpressions(markup, framework);
+  const masked = framework === 'erb' || framework === 'hbs' ? markup : maskTemplateExpressions(markup, framework);
   const tags = /<[A-Za-z][\w:.-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g;
   for (const tag of masked.matchAll(tags)) {
     // Consume unrelated attributes and spread expressions as a whole.
@@ -345,7 +353,8 @@ function extractTemplateClassSegments(content: string, framework: 'svelte' | 'as
       } else if (name === 'class') {
         const value = attr[3] ?? attr[4] ?? attr[5];
         if (value === undefined) continue;
-        // Astro and ERB only support quoted class attributes here;
+        if (framework === 'hbs' && value.includes('\0')) continue;
+        // Astro, ERB and Handlebars only support quoted class attributes here;
         // Svelte also checks unquoted values.
         if (framework === 'svelte' ? value.includes('{') : !attr[2]) continue;
         const offset = attrOffset + attr[0].length - value.length - (attr[2] ? 1 : 0);
@@ -423,7 +432,9 @@ export function checkLogicalTailwind(
         ? extractTemplateClassSegments(content, 'astro')
         : lower.endsWith('.erb')
           ? extractTemplateClassSegments(content, 'erb')
-          : extractClassSegments(content);
+          : lower.endsWith('.hbs')
+            ? extractTemplateClassSegments(content, 'hbs')
+            : extractClassSegments(content);
 
   for (const seg of segments) {
     const segmentTokens = new Set(seg.value.match(/\S+/g) ?? []);
