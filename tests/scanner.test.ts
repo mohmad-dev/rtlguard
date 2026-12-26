@@ -137,6 +137,28 @@ describe('scanner integration', () => {
     ]);
   });
 
+  it('reports only static Handlebars classes at their original locations', () => {
+    const root = makeTempDir('rtlguard-hbs-');
+    const line = '{{helper "title"}} {{{html}}} <div class="ml-4 pl-2 left-0 text-left" />';
+    const template = [
+      '{{!-- {{nested}} <div class="mr-1"> --}}',
+      line,
+      '<div class="ml-2 {{style}} pr-4" />',
+      '<div class="pr-8 {{{raw}}}" />',
+      '{{! <div class="ml-8"> }}',
+      '<!-- <div class="mr-3"> -->',
+      '<script>const tag = \'<div class="pl-1">\';</script>',
+      '<style>/* <div class="pl-1"> */</style>',
+      '<div class="ms-4 ps-2" />',
+    ].join('\n');
+    writeFileSync(join(root, 'view.hbs'), template, 'utf8');
+    const result = scanProject({ rootDir: root });
+    expect(result.filesScanned).toBe(1);
+    expect(result.diagnostics.map((d) => [d.file, d.line, d.column])).toEqual(
+      ['ml-4', 'pl-2', 'left-0', 'text-left'].map((token) => ['view.hbs', 2, line.indexOf(token) + 1])
+    );
+  });
+
   it('discovers Rails ERB templates with and without compound extensions', () => {
     const root = makeTempDir('rtlguard-erb-');
     mkdirSync(join(root, 'app/views'), { recursive: true });
