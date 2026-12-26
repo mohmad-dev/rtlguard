@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.9.0 — 2026-12-26
+
+- Scan Nunjucks static `class` attributes in `.njk` templates for physical Tailwind utilities (report-only). Thanks @StillnWater for this contribution in PR #19, closing #18!
+
 ## v1.8.0 — 2026-12-26
 
 - Scan Twig static `class` attributes in `.twig` templates for physical Tailwind utilities (report-only). Thanks @aliraza254 for this contribution in PR #17!
