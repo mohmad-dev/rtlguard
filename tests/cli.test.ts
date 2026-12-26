@@ -154,4 +154,30 @@ describe('rtlguard CLI', () => {
     expect(readFileSync(path, 'utf8')).toBe(fixture);
   });
 
+  it('reports Nunjucks classes through the CLI without rewriting templates', async () => {
+    const dir = makeTempDir('rtlguard-njk-');
+    const fixture = [
+      '{# <div class="ml-8" /> #}',
+      '<div class="ml-4 text-left" />',
+      '<div class="pr-6 {{ extra }}" />',
+    ].join('\n');
+    const path = join(dir, 'index.html.njk');
+    writeFileSync(path, fixture, 'utf8');
+    const { out, io } = createMemoryIo(dir);
+    expect(await runCli([dir, '--format', 'json', '--fail-on', 'warning'], io)).toBe(1);
+    const result = JSON.parse(out.join(''));
+    expect(result.filesScanned).toBe(1);
+    expect(result.warningCount).toBe(2);
+    expect(result.diagnostics.map((d: { file: string; line: number; column: number }) =>
+      [d.file, d.line, d.column])).toEqual(
+      ['ml-4', 'text-left'].map((token) => ['index.html.njk', 2, fixture.split('\n')[1]!.indexOf(token) + 1])
+    );
+    expect(readFileSync(path, 'utf8')).toBe(fixture);
+    // The CLI does not support automatic fixing yet.
+    const unsupported = createMemoryIo(dir);
+    expect(await runCli([dir, '--fix'], unsupported.io)).toBe(2);
+    expect(unsupported.err[0]).toContain('Unknown option: --fix');
+    expect(readFileSync(path, 'utf8')).toBe(fixture);
+  });
+
 });
