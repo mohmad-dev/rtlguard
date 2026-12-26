@@ -1,6 +1,6 @@
 {
   "name": "@mohmad-dev/rtlguard",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Zero-dependency RTL, CSS logical properties, safe bidi, and i18n CI checker for Next.js/React and Laravel/Inertia.",
   "keywords": [
     "rtl",
