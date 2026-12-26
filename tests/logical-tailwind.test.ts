@@ -333,4 +333,65 @@ export function Card() {
     ]);
   });
 
+  it('reports static Nunjucks classes with logical suggestions and exact source locations', () => {
+    const lines = [
+      '{# Multiline comment',
+      '   <div class="ml-8" /> #}',
+      '{%- if active -%}<div class="ml-4 text-left">',
+      '  <span title="{{ title }}" class=\'pr-2 border-l\' />',
+      '  {{ title',
+      '     | escape }}<div class="rounded-tr-lg right-0" />',
+      '{% endif %}</div>',
+    ];
+    const path = 'views/dashboard.html.njk';
+    const result = scanContent(path, lines.join('\r\n'));
+    const expected = [
+      [3, 'ml-4', 'ms-4'], [3, 'text-left', 'text-start'],
+      [4, 'pr-2', 'pe-2'], [4, 'border-l', 'border-s'],
+      [6, 'rounded-tr-lg', 'rounded-se-lg'], [6, 'right-0', 'end-0'],
+    ] as const;
+    expect(result.map((d) => [d.file, d.line, d.column, d.snippet, d.suggestion])).toEqual(
+      expected.map(([line, token, logical]) => [
+        path, line, lines[line - 1]!.indexOf(token) + 1, lines[line - 1]!.trim(),
+        'Replace "' + token + '" with logical utility "' + logical + '".',
+      ])
+    );
+  });
+
+  it('skips dynamic and non-class Nunjucks markup and logical utilities', () => {
+    const template = [
+      '{# {{ nested }} {% tag %} <div class="ml-1" /> #}',
+      '{{ \'<div class="ml-2" />\' }}',
+      '{% set example = \'<div class="ml-3" />\' %}',
+      '<div class="ml-4 {{ extra }} text-left" />',
+      '<div class="pr-5 {% if active %} font-bold {% endif %}" />',
+      '<div class="ml-6 {# dynamic #}" />',
+      '<div class="{{ classes }}" />',
+      '<div class=ml-7 />',
+      '<div data-class="ml-8" title=\'class="mr-8"\' className="pl-8" class="ms-4" />',
+      '<!-- <div class="ml-9" /> -->',
+      '<script>const example = \'<div class="mr-9" />\';</script>',
+      '<style>/* <div class="pr-9" /> */</style>',
+      '<div class="ms-4 text-start rtl:pl-4 ltr:text-right" />',
+    ].join('\n');
+    expect(scanContent('views/dashboard.njk', template)).toEqual([]);
+  });
+
+  it.each(['njk', 'twig'])('ignores quoted delimiters and nested dictionaries in %s template blocks', (ext) => {
+    const lines = [
+      '{{ \'literal }} <div class="ml-7" />\' }}',
+      '{% set example = \'literal %} <div class="pr-8" />\' %}',
+      '<div title="{{ \'literal }} >\' }}" class="mr-2" />',
+      '<div class="text-left {{ \'literal }}\' }}" />',
+      '{{ {outer: {inner: 1}} | default(\'<div class="ml-8" />\') }}',
+      '<div class="pl-3" />',
+      '{# incomplete <div class="mr-9" />',
+    ];
+    expect(scanContent('views/dashboard.' + ext, lines.join('\n')).map((d) =>
+      [d.line, d.column, d.suggestion])).toEqual([
+      [3, lines[2]!.indexOf('mr-2') + 1, 'Replace "mr-2" with logical utility "me-2".'],
+      [6, lines[5]!.indexOf('pl-3') + 1, 'Replace "pl-3" with logical utility "ps-3".'],
+    ]);
+  });
+
 });

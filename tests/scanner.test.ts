@@ -159,6 +159,19 @@ describe('scanner integration', () => {
     );
   });
 
+  it('discovers Nunjucks templates with plain and compound extensions', () => {
+    const root = makeTempDir('rtlguard-njk-');
+    mkdirSync(join(root, 'views'), { recursive: true });
+    writeFileSync(join(root, 'views/page.html.njk'), '<div class="ml-4 text-left" />', 'utf8');
+    writeFileSync(join(root, 'views/clean.njk'), '<div class="ms-4 text-start" />', 'utf8');
+    const result = scanProject({ rootDir: root });
+    expect(result.filesScanned).toBe(2);
+    expect(result.diagnostics.map((d) => [d.file, d.suggestion])).toEqual([
+      ['views/page.html.njk', 'Replace "ml-4" with logical utility "ms-4".'],
+      ['views/page.html.njk', 'Replace "text-left" with logical utility "text-start".'],
+    ]);
+  });
+
   it('reports only static Handlebars classes at their original locations', () => {
     const root = makeTempDir('rtlguard-hbs-');
     const line = '{{helper "title"}} {{{html}}} <div class="ml-4 pl-2 left-0 text-left" />';

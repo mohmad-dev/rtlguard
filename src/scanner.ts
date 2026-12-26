@@ -22,7 +22,7 @@ import type {
 } from './types.js';
 
 const STYLE_EXTS = ['.css', '.scss', '.sass', '.less'];
-const MARKUP_EXTS = ['.tsx', '.jsx', '.blade.php', '.vue', '.svelte', '.astro', '.html', '.mdx', '.erb', '.hbs', '.twig'];
+const MARKUP_EXTS = ['.tsx', '.jsx', '.blade.php', '.vue', '.svelte', '.astro', '.html', '.mdx', '.erb', '.hbs', '.twig', '.njk'];
 const SCRIPT_EXTS = ['.ts', '.js', '.mjs', '.cjs'];
 const ALL_SCANNABLE_EXTS = [...STYLE_EXTS, ...MARKUP_EXTS, ...SCRIPT_EXTS, '.json'];
 
@@ -109,8 +109,8 @@ export function scanContent(
     if (hardcodedLtrSev) {
       rawDiagnostics.push(...checkHardcodedLtrOnRtlContext(normPath, content, hardcodedLtrSev, true));
     }
-  } else if (/\.(?:erb|hbs|twig)$/i.test(normPath)) {
-    // Only check static Tailwind classes in ERB, Handlebars, and Twig templates.
+  } else if (/\.(?:erb|hbs|twig|njk)$/i.test(normPath)) {
+    // Only check static Tailwind classes in ERB, Handlebars, Twig, and Nunjucks templates.
     if (logicalTwSev) {
       rawDiagnostics.push(...checkLogicalTailwind(normPath, content, logicalTwSev));
     }
