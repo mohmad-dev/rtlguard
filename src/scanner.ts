@@ -22,7 +22,7 @@ import type {
 } from './types.js';
 
 const STYLE_EXTS = ['.css', '.scss', '.sass', '.less'];
-const MARKUP_EXTS = ['.tsx', '.jsx', '.blade.php', '.vue', '.svelte', '.astro', '.html', '.mdx'];
+const MARKUP_EXTS = ['.tsx', '.jsx', '.blade.php', '.vue', '.svelte', '.astro', '.html', '.mdx', '.erb'];
 const SCRIPT_EXTS = ['.ts', '.js', '.mjs', '.cjs'];
 const ALL_SCANNABLE_EXTS = [...STYLE_EXTS, ...MARKUP_EXTS, ...SCRIPT_EXTS, '.json'];
 
@@ -108,6 +108,12 @@ export function scanContent(
     }
     if (hardcodedLtrSev) {
       rawDiagnostics.push(...checkHardcodedLtrOnRtlContext(normPath, content, hardcodedLtrSev, true));
+    }
+  } else if (normPath.toLowerCase().endsWith('.erb')) {
+    // ERB support is limited to statically readable Tailwind classes.
+    // Other markup rules are not designed to interpret embedded Ruby.
+    if (logicalTwSev) {
+      rawDiagnostics.push(...checkLogicalTailwind(normPath, content, logicalTwSev));
     }
   } else if (isMarkupFile(normPath)) {
     const markupContent = normPath.toLowerCase().endsWith('.mdx') ? maskMarkdownCode(content) : content;

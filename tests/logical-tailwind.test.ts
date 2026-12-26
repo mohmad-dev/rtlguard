@@ -278,4 +278,59 @@ export function Card() {
     ]);
   });
 
+  it('scans static ERB classes around Ruby interpolation with exact source locations', () => {
+    const lines = [
+      '<div class="ml-4 <%= extra_classes("pr-9 > mr-8") %> text-left">',
+      "  <span class='pl-2 ms-4' />",
+      '  <div class="space-x-2 <%= extra %> rtl:space-x-reverse',
+      '              md:pr-6" />',
+      '  <p class="<%= selected ? \'ml-5\' : \'mr-5\' %> border-l" />',
+      '</div>',
+    ];
+    const path = 'app/views/dashboard.html.erb';
+    const diags = scanContent(path, lines.join('\r\n'));
+    expect(diags.map((d) => [d.file, d.line, d.column, d.snippet, d.suggestion])).toEqual([
+      [path, 1, lines[0]!.indexOf('ml-4') + 1, lines[0]!.trim(), 'Replace "ml-4" with logical utility "ms-4".'],
+      [path, 1, lines[0]!.indexOf('text-left') + 1, lines[0]!.trim(), 'Replace "text-left" with logical utility "text-start".'],
+      [path, 2, lines[1]!.indexOf('pl-2') + 1, lines[1]!.trim(), 'Replace "pl-2" with logical utility "ps-2".'],
+      [path, 4, lines[3]!.indexOf('md:pr-6') + 1, lines[3]!.trim(), 'Replace "md:pr-6" with logical utility "md:pe-6".'],
+      [path, 5, lines[4]!.indexOf('border-l') + 1, lines[4]!.trim(), 'Replace "border-l" with logical utility "border-s".'],
+    ]);
+  });
+
+  it('skips ERB comments, Ruby, dynamic tokens and non-class attributes', () => {
+    const erb = [
+      '<%# Multi-line comment',
+      '    <div class="ml-8" /> <html> <input type="tel"> %>',
+      '<% sample = \'<div class="mr-9" />\' %>',
+      '<%= link_to "Example", "/", class: "pl-3" %>',
+      '<!-- <div class="ml-8" /> -->',
+      '<script>const html = \'<div class="mr-9" />\';</script>',
+      '<style>.x::before { content: \'class="pl-3"\'; }</style>',
+      '<div data-class="pr-5" title=\'class="text-left"\' className="mr-5" class="ms-4" />',
+      '<div class=<%= classes %> />',
+      '<div class=ml-4 />',
+      '<div class="ml-<%= size %> mr-4<%= suffix %> <%= prefix %>pr-6" />',
+      '<div class="<%= \'text-left\' %> ms-2 ps-3 rtl:mr-4 ltr:pl-4 text-end" />',
+    ].join('\n');
+    expect(scanContent('app/views/example.erb', erb)).toEqual([]);
+  });
+
+  it('retains classes before and after multiline ERB blocks and skips unfinished Ruby', () => {
+    const lines = [
+      '<div class="text-right <%= classes(',
+      '  "ml-9", "pr-8"',
+      ') %> rounded-tl-lg" />',
+      '<% if ready %>',
+      '  <div class="mr-2" />',
+      '<% end %>',
+      '<%# incomplete comment <div class="ml-9" />',
+    ];
+    expect(scanContent('app/views/partial.erb', lines.join('\n')).map((d) => [d.line, d.column, d.suggestion])).toEqual([
+      [1, lines[0]!.indexOf('text-right') + 1, 'Replace "text-right" with logical utility "text-end".'],
+      [3, lines[2]!.indexOf('rounded-tl-lg') + 1, 'Replace "rounded-tl-lg" with logical utility "rounded-ss-lg".'],
+      [5, lines[4]!.indexOf('mr-2') + 1, 'Replace "mr-2" with logical utility "me-2".'],
+    ]);
+  });
+
 });

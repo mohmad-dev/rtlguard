@@ -5,7 +5,7 @@
 [![Node >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/mohmad-dev/rtlguard/blob/main/LICENSE)
 
-Zero-dependency automated **RTL**, **CSS logical properties**, **safe bidi**, and **i18n/broken-text** checker for CI — built for **Next.js / React**, **Laravel / Inertia**, **Vue / Nuxt**, **Svelte / SvelteKit**, and **Astro** / **MDX** codebases.
+Zero-dependency automated **RTL**, **CSS logical properties**, **safe bidi**, and **i18n/broken-text** checker for CI — built for **Next.js / React**, **Laravel / Inertia**, **Vue / Nuxt**, **Svelte / SvelteKit**, **Astro** / **MDX**, and **Rails / ERB** codebases.
 
 ---
 
@@ -24,7 +24,7 @@ RTLGuard catches all of these in **one zero-dependency CLI & TypeScript API** wi
 
 ## Quick Start
 
-Run directly in any Next.js, React, Laravel/Inertia, Vue/Nuxt, Svelte/SvelteKit, or Astro repository:
+Run directly in any Next.js, React, Laravel/Inertia, Vue/Nuxt, Svelte/SvelteKit, Astro, or Rails repository:
 
 ```bash
 npx @mohmad-dev/rtlguard
@@ -91,6 +91,7 @@ node dist/cli.js examples/demo
 | **Vue / Nuxt** | `.vue` single-file components, including template `class`, `:class`, and `v-bind:class` literal strings, arrays and quoted object keys; existing JSON locale layouts and standalone styles |
 | **Svelte / SvelteKit** | `.svelte` components, including static `class` attributes and `class:` directive names; existing JSON locale layouts and standalone styles |
 | **Astro** | `.astro` components, including static quoted `class` attributes; existing JSON locale layouts and standalone styles |
+| **Rails / ERB** | `.erb` templates (including `.html.erb`), with static quoted `class` attributes; existing standalone styles |
 
 ### Vue / Nuxt example
 
@@ -144,6 +145,24 @@ source-file locations. It skips dynamic expressions (`class={...}` and
 `class:list={...}`), frontmatter, script/style blocks and comments when
 extracting template classes. No JavaScript is evaluated or files rewritten.
 
+### Rails / ERB example
+
+Run `npx rtlguard` from your project's root. Rails ERB templates are
+discovered by default.
+
+```erb
+<!-- Before -->
+<div class="ml-4 <%= extra_classes %> text-left">Content</div>
+<!-- After -->
+<div class="ms-4 <%= extra_classes %> text-start">Content</div>
+```
+
+The checker reports static Tailwind classes at their source-file locations.
+Ruby expressions inside quoted class attributes and ERB comments are skipped.
+Only standalone static class names are checked; class names containing
+interpolated Ruby and dynamic Rails helper calls are not evaluated.
+No Ruby is executed or files rewritten.
+
 ---
 
 ## Rules (10 Built-in Rules)
@@ -151,7 +170,7 @@ extracting template classes. No JavaScript is evaluated or files rewritten.
 | Rule ID | Category | Default | What It Catches |
 | --- | --- | --- | --- |
 | `logical/css-physical-property` | Logical CSS | `warning` | Physical CSS (`margin-left`, `padding-right`, `left`, `text-align: left`, etc.) & React inline styles (`marginLeft`), skipping `[dir="rtl"]` / `:dir(rtl)` blocks |
-| `logical/tailwind-physical-class` | Logical CSS | `warning` | Physical Tailwind classes (`ml-*`, `mr-*`, `pl-*`, `pr-*`, `left-*`, `right-*`, `text-left`, `border-l`, `rounded-tl-*`, etc.) with exact logical replacements, skipping `rtl:` / `ltr:` variants; flags horizontal `space-x-*` and `divide-x-*` without their reverse companion; supports static Vue bindings, Svelte class attributes/directives and quoted Astro classes |
+| `logical/tailwind-physical-class` | Logical CSS | `warning` | Physical Tailwind classes (`ml-*`, `mr-*`, `pl-*`, `pr-*`, `left-*`, `right-*`, `text-left`, `border-l`, `rounded-tl-*`, etc.) with exact logical replacements, skipping `rtl:` / `ltr:` variants; flags horizontal `space-x-*` and `divide-x-*` without their reverse companion; supports static Vue bindings, Svelte class attributes/directives and quoted Astro and ERB classes |
 | `bidi/unsafe-control-chars` | Bidi | `error` | Trojan Source overrides (`U+202D`, `U+202E`) and unbalanced embedding/isolate marks (`U+202A–U+202C`, `U+2066–U+2069`) |
 | `bidi/missing-html-dir` | Bidi | `error` | `<html>` tags missing an explicit `dir` attribute (`dir="rtl" \| "ltr" \| {dir}`) |
 | `bidi/hardcoded-ltr-on-rtl-context` | Bidi | `warning` | `unicode-bidi: bidi-override` in CSS or hardcoded `dir="ltr"` on `<html>`/`<body>`/`<main>` in files with RTL/Arabic context |
