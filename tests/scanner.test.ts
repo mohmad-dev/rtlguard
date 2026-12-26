@@ -137,6 +137,28 @@ describe('scanner integration', () => {
     ]);
   });
 
+  it('reports only static Twig classes at their original locations', () => {
+    const root = makeTempDir('rtlguard-twig-');
+    mkdirSync(join(root, 'templates'), { recursive: true });
+    const line = '{{ title }} {% if show %}<div class="ml-4 pl-2 left-0 text-left" />{% endif %}';
+    const template = [
+      '{# {{ nested }} {% tag %} <div class="mr-1"> #}',
+      line,
+      '<div class="ml-2 {{ extra }} pr-4" />',
+      '<div class="pr-8 {% if active %}font-bold{% endif %}" />',
+      '<!-- <div class="mr-3"> -->',
+      '<script>const tag = \'<div class="pl-1">\';</script>',
+      '<style>/* <div class="pl-1"> */</style>',
+      '<div class="ms-4 ps-2" />',
+    ].join('\n');
+    writeFileSync(join(root, 'templates/page.html.twig'), template, 'utf8');
+    const result = scanProject({ rootDir: root });
+    expect(result.filesScanned).toBe(1);
+    expect(result.diagnostics.map((d) => [d.file, d.line, d.column])).toEqual(
+      ['ml-4', 'pl-2', 'left-0', 'text-left'].map((token) => ['templates/page.html.twig', 2, line.indexOf(token) + 1])
+    );
+  });
+
   it('reports only static Handlebars classes at their original locations', () => {
     const root = makeTempDir('rtlguard-hbs-');
     const line = '{{helper "title"}} {{{html}}} <div class="ml-4 pl-2 left-0 text-left" />';
