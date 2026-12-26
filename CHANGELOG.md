@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.6.0 — 2026-12-26
+
+- Scan Rails ERB static `class` attributes in `.erb`/`.html.erb` templates for physical Tailwind utilities (report-only). Thanks @StillnWater for this contribution in PR #13!
+
+
 ## v1.5.0 — 2026-12-25
 
 - Scan MDX static `className`/`class` attributes in `.mdx` files for physical Tailwind utilities, with suggestions parity with HTML (report-only; no global `--fix`). Fenced code blocks, inline code, and dynamic `className={...}` expressions are skipped. Thanks @aaqilmohamedkt for this contribution in PR #11!
