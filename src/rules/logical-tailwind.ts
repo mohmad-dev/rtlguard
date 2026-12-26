@@ -327,7 +327,7 @@ function maskHandlebars(content: string): string {
 }
 
 function maskTwigLike(content: string): string {
-  // Twig and Nunjucks share these template delimiters. Mask comments first
+  // Twig, Nunjucks and Jinja2 share these template delimiters. Mask comments first
   // as a whole; expression and statement delimiters inside quoted strings
   // are literal text, not the end of the template block.
   const openings = /\{[#%{]/g;
@@ -400,7 +400,7 @@ function extractTemplateClassSegments(content: string, framework: 'svelte' | 'as
         const value = attr[3] ?? attr[4] ?? attr[5];
         if (value === undefined) continue;
         if ((framework === 'hbs' || framework === 'twig-like') && value.includes('\0')) continue;
-        // Astro, ERB, Handlebars, Twig and Nunjucks only support quoted class attributes here;
+        // Astro, ERB, Handlebars, Twig, Nunjucks and Jinja2 only support quoted class attributes here;
         // Svelte also checks unquoted values.
         if (framework === 'svelte' ? value.includes('{') : !attr[2]) continue;
         const offset = attrOffset + attr[0].length - value.length - (attr[2] ? 1 : 0);
@@ -480,7 +480,7 @@ export function checkLogicalTailwind(
           ? extractTemplateClassSegments(content, 'erb')
           : lower.endsWith('.hbs')
             ? extractTemplateClassSegments(content, 'hbs')
-            : lower.endsWith('.twig') || lower.endsWith('.njk')
+            : /\.(?:twig|njk|jinja|j2)$/.test(lower)
               ? extractTemplateClassSegments(content, 'twig-like')
               : extractClassSegments(content);
 

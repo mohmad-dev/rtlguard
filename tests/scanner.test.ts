@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -171,6 +171,35 @@ describe('scanner integration', () => {
       ['views/page.html.njk', 'Replace "text-left" with logical utility "text-start".'],
     ]);
   });
+
+  it.each(['page.jinja', 'page.j2', 'page.html.jinja', 'page.html.j2'])(
+    'reports only static Jinja2 classes at their original locations in %s',
+    (file) => {
+      const root = makeTempDir('rtlguard-jinja-');
+      const line = '{% if show %}<div class="ml-4 text-left">{{ title }}</div>{% endif %}';
+      const template = [
+        '{# <div class="mr-1" /> #}',
+        line,
+        '<div class="ml-2 {{ extra }} pr-4" />',
+        '<div class="pr-8 {% if active %}font-bold{% endif %}" />',
+        '<div class="ms-4 ps-2" />',
+      ].join('\r\n');
+      const path = join(root, file);
+      writeFileSync(path, template, 'utf8');
+
+      const result = scanProject({ rootDir: root });
+      expect(result.filesScanned).toBe(1);
+      const expected = [['ml-4', 'ms-4'], ['text-left', 'text-start']] as const;
+      expect(result.diagnostics.map((d) => [d.file, d.line, d.column, d.message, d.suggestion])).toEqual(
+        expected.map(([token, logical]) => [
+          file, 2, line.indexOf(token) + 1,
+          `Physical Tailwind utility "${token}" does not flip automatically in RTL.`,
+          `Replace "${token}" with logical utility "${logical}".`,
+        ])
+      );
+      expect(readFileSync(path, 'utf8')).toBe(template);
+    }
+  );
 
   it('reports only static Handlebars classes at their original locations', () => {
     const root = makeTempDir('rtlguard-hbs-');
