@@ -585,7 +585,7 @@ export function checkLogicalTailwind(
           ? extractTemplateClassSegments(content, 'erb')
           : lower.endsWith('.ejs')
             ? extractTemplateClassSegments(content, 'ejs')
-            : lower.endsWith('.hbs')
+            : /\.(?:hbs|mustache)$/.test(lower)
               ? extractTemplateClassSegments(content, 'hbs')
               : /\.(?:twig|njk|jinja|j2)$/.test(lower)
                 ? extractTemplateClassSegments(content, 'twig-like')

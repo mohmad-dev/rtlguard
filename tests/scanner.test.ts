@@ -332,6 +332,31 @@ describe('scanner integration', () => {
     );
   });
 
+  it('reports only static Mustache classes at their original locations', () => {
+    const root = makeTempDir('rtlguard-mustache-');
+    const line = '{{helper "title"}} {{{html}}} <div class="ml-4 pl-2 left-0 text-left" />';
+    const section = '{{#show}}<div class="pl-6">x</div>{{/show}}';
+    const template = [
+      '{{! <div class="mr-1"> }}',
+      line,
+      '<div class="ml-2 {{style}} pr-4" />',
+      '<div class="pr-8 {{{raw}}}" />',
+      section,
+      '<!-- <div class="mr-3"> -->',
+      '<script>const tag = \'<div class="pl-1">\';</script>',
+      '<style>/* <div class="pl-1"> */</style>',
+      '<div class="ms-4 ps-2" />',
+    ].join('\n');
+    writeFileSync(join(root, 'view.mustache'), template, 'utf8');
+    writeFileSync(join(root, 'clean.mustache'), '<div class="ms-4 text-start" />', 'utf8');
+    const result = scanProject({ rootDir: root });
+    expect(result.filesScanned).toBe(2);
+    expect(result.diagnostics.map((d) => [d.file, d.line, d.column])).toEqual([
+      ...['ml-4', 'pl-2', 'left-0', 'text-left'].map((token) => ['view.mustache', 2, line.indexOf(token) + 1]),
+      ['view.mustache', 5, section.indexOf('pl-6') + 1],
+    ]);
+  });
+
   it('discovers Rails ERB templates with and without compound extensions', () => {
     const root = makeTempDir('rtlguard-erb-');
     mkdirSync(join(root, 'app/views'), { recursive: true });
