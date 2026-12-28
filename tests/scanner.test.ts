@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { scanFiles, scanProject } from '../src/index.js';
+import { runCli } from '../src/cli.js';
 
 const tempDirs: string[] = [];
 
@@ -22,6 +23,97 @@ afterEach(() => {
 });
 
 describe('scanner integration', () => {
+  it.each(['\n', '\r\n'])('reports static Pug classes at their source positions (%j)', (newline) => {
+    const root = makeTempDir('rtlguard-pug-');
+    const file = 'views/header.pug';
+    const lines = [
+      'section',
+      '  div.ml-4.text-left#header(title="Header")',
+      "  .mr-2(class='pr-4 text-right')",
+      '  span(',
+      '    title="Example"',
+      '    class="pl-2 border-r"',
+      '    disabled',
+      '  )',
+      '  div.ms-4.text-start',
+      '  div(class="me-2 ps-2")',
+      '  div.space-x-4.space-x-reverse',
+    ];
+    const template = lines.join(newline);
+    const path = join(root, file);
+    mkdirSync(join(path, '..'), { recursive: true });
+    writeFileSync(path, template, 'utf8');
+
+    const result = scanProject({ rootDir: root });
+    expect(result.filesScanned).toBe(1);
+    const expected = [
+      [2, 'ml-4', 'ms-4'], [2, 'text-left', 'text-start'],
+      [3, 'mr-2', 'me-2'], [3, 'pr-4', 'pe-4'], [3, 'text-right', 'text-end'],
+      [6, 'pl-2', 'ps-2'], [6, 'border-r', 'border-e'],
+    ] as const;
+    expect(result.diagnostics.map((d) => [d.file, d.line, d.column, d.suggestion])).toEqual(
+      expected.map(([line, token, logical]) => [
+        file, line, lines[line - 1]!.indexOf(token) + 1,
+        'Replace "' + token + '" with logical utility "' + logical + '".',
+      ])
+    );
+    expect(readFileSync(path)).toEqual(Buffer.from(template));
+  });
+
+  it('skips dynamic Pug classes, comments, code and text while reporting later static tags', async () => {
+    const root = makeTempDir('rtlguard-pug-dynamic-');
+    const file = 'index.pug';
+    const lines = [
+      'div(class=classes)',
+      'div(class=["ml-4", active && "mr-2"])',
+      'div(class={ "text-left": active })',
+      'div(class="ml-4 " + direction)',
+      'div(class="text-left #{direction}")',
+      'div(class="ml-4 !{direction}")',
+      'div(class=\x60ml-4 \x24{direction}\x60)',
+      'div.ml-4#{direction}',
+      'div(title="class=\'ml-4\'")',
+      'div(data-value={class: "text-left"})',
+      'div(data-pattern=/ class="ml-4"/)',
+      'div&attributes({',
+      '  value: \x60',
+      '    div.ml-4',
+      '  \x60',
+      '})',
+      'p(class="ml-4".trim())',
+      '//- div.ml-4',
+      '  div.mr-2',
+      '// comment',
+      '  div.text-left',
+      '- const sample = "div.ml-4"',
+      '-',
+      '  div.ml-4',
+      'p.',
+      '  div.ml-4',
+      '| div.ml-4',
+      'p div.ml-4',
+      'p(class="ms-4")',
+      'div(class="mr-8")',
+    ];
+    const template = lines.join('\r\n');
+    const path = join(root, file);
+    writeFileSync(path, template, 'utf8');
+
+    const result = scanProject({ rootDir: root });
+    expect(result.filesScanned).toBe(1);
+    expect(result.diagnostics.map((d) => [d.line, d.column, d.suggestion])).toEqual([
+      [lines.length, lines[lines.length - 1]!.indexOf('mr-8') + 1,
+        'Replace "mr-8" with logical utility "me-8".'],
+    ]);
+    expect(readFileSync(path)).toEqual(Buffer.from(template));
+    const errors: string[] = [];
+    expect(await runCli([root, '--fix'], {
+      stdout: () => {}, stderr: (message) => errors.push(message), cwd: () => root,
+    })).toBe(2);
+    expect(errors.join('\n')).toContain('Unknown option: --fix');
+    expect(readFileSync(path)).toEqual(Buffer.from(template));
+  });
+
   it('scans a Next.js App Router project with nested locales and config', () => {
     const root = makeTempDir('rtlguard-next-');
     mkdirSync(join(root, 'app'), { recursive: true });

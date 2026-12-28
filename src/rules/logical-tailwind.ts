@@ -567,6 +567,131 @@ function extractClassSegments(content: string): ClassSegment[] {
   return segments;
 }
 
+// Pug attributes can contain JavaScript. Mask strings and nested expressions
+// while finding the closing parenthesis, retaining their original offsets.
+function maskPugAttributes(content: string, start: number): { end: number; masked: string } | null {
+  const closing = [')'];
+  const masked: string[] = [];
+  for (let i = start + 1; i < content.length; i++) {
+    const c = content[i] ?? '';
+    const top = closing[closing.length - 1];
+    if (top === '"' || top === "'" || top === '\x60') {
+      masked.push('\0');
+      if (c === '\\') {
+        masked.push('\0');
+        i++;
+      } else if (c === top) {
+        closing.pop();
+      } else if (top === '\x60' && c === '$' && content[i + 1] === '{') {
+        closing.push('}');
+        masked.push('\0');
+        i++;
+      }
+      continue;
+    }
+    if (c === top) {
+      closing.pop();
+      if (closing.length === 0) return { end: i + 1, masked: masked.join('') };
+      masked.push('\0');
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '\x60') {
+      closing.push(c);
+    } else if (c === '(' || c === '[' || c === '{') {
+      closing.push(c === '(' ? ')' : c === '[' ? ']' : '}');
+    } else if (c === '/' && content[i + 1] === '/') {
+      const end = content.indexOf('\n', i + 2);
+      if (end === -1) return null;
+      masked.push('\0'.repeat(end - i));
+      i = end - 1;
+      continue;
+    } else if (c === '/' && content[i + 1] === '*') {
+      const end = content.indexOf('*/', i + 2);
+      if (end === -1) return null;
+      masked.push('\0'.repeat(end + 2 - i));
+      i = end + 1;
+      continue;
+    } else if (c === '/' && canStartAstroRegex(content, i, start)) {
+      const end = skipRegexLiteral(content, i);
+      if (end === -1) return null;
+      masked.push('\0'.repeat(end - i));
+      i = end - 1;
+      continue;
+    }
+    masked.push(closing.length === 1 ? c : '\0');
+  }
+  return null;
+}
+
+function extractPugClassSegments(content: string): ClassSegment[] {
+  const segments: ClassSegment[] = [];
+  let skipIndent: number | null = null;
+  for (let start = 0; start < content.length;) {
+    const newline = content.indexOf('\n', start);
+    const end = newline === -1 ? content.length : newline;
+    const line = content.slice(start, end);
+    const indent = /^[ \t]*/.exec(line)?.[0].length ?? 0;
+    const body = line.slice(indent);
+    const offset = start + indent;
+    start = end + 1;
+    if (!body.trim()) continue;
+    if (skipIndent !== null && indent > skipIndent) continue;
+    skipIndent = null;
+    // Comments, filters and unbuffered code can contain indented non-Pug text.
+    if (/^(?:\/\/|:|-(?:\s|$))/.test(body)) {
+      skipIndent = indent;
+      continue;
+    }
+    if (/^(?:if|unless|else|each|for|while|case|when|default|mixin|include|extends|block|append|prepend|doctype|yield)(?:\s|$)/.test(body)) continue;
+
+    // A tag or implicit div may have adjacent class and id shorthand.
+    const tag = /^(?:[A-Za-z][\w:-]*|(?=[.#][\w-]))/.exec(body);
+    if (!tag) continue;
+    const shorthandStart = tag[0].length;
+    let cursor = shorthandStart;
+    let shorthand = '';
+    while (true) {
+      const part = /^[.#][\w-]+/.exec(body.slice(cursor));
+      if (!part) break;
+      shorthand += part[0][0] === '.' ? ' ' + part[0].slice(1) : ' '.repeat(part[0].length);
+      cursor += part[0].length;
+    }
+    // Only accept complete shorthand tokens, never interpolated or partial names.
+    if (!/^(?:\s|$|\(|\.(?:\s|$)|[!=]|&attributes\b|:)/.test(body.slice(cursor))) continue;
+    if (shorthand.trim()) segments.push({ value: shorthand, offset: offset + shorthandStart });
+
+    // Pug attributes begin immediately after the tag/shorthand. The mask ensures
+    // class-looking strings within other attributes are never treated as names.
+    while (content[offset + cursor] === '(' || content.startsWith('&attributes(', offset + cursor)) {
+      const spread = content.startsWith('&attributes(', offset + cursor);
+      const opening = offset + cursor + (spread ? '&attributes'.length : 0);
+      const attributes = maskPugAttributes(content, opening);
+      if (!attributes) return segments;
+      const attributesStart = opening + 1;
+      const names = /(?:^|[\s,])class\s*=\s*/g;
+      let match: RegExpExecArray | null;
+      while (!spread && (match = names.exec(attributes.masked)) !== null) {
+        const valueStart = attributesStart + names.lastIndex;
+        const literal = /^(?:"([^"\\]*)"|'([^'\\]*)')/.exec(content.slice(valueStart, attributes.end - 1));
+        if (!literal) continue;
+        const value = literal[1] ?? literal[2] ?? '';
+        if (/[#!]\{|\$\{/.test(value)) continue;
+        // A quoted prefix of a JavaScript expression is not a static attribute.
+        const rest = attributes.masked.slice(names.lastIndex + literal[0].length);
+        if (!/^(?:\s*$|\s*,|(?:\s+(?!(?:in|instanceof)\b)[A-Za-z_][\w:-]*)+(?:\s*(?:,|$)|\s*!?=))/.test(rest)) continue;
+        segments.push({ value, offset: valueStart + 1 });
+      }
+      cursor = attributes.end - offset;
+      const nextLine = content.indexOf('\n', attributes.end);
+      start = nextLine === -1 ? content.length : nextLine + 1;
+    }
+    // Pipeless text blocks are not Pug tag syntax.
+    if (/^\.(?:[ \t\r]*(?:\n|$))/.test(content.slice(offset + cursor)) ||
+        /^(?:script|style)$/.test(tag[0])) skipIndent = indent;
+  }
+  return segments;
+}
+
 export function checkLogicalTailwind(
   filePath: string,
   content: string,
@@ -593,7 +718,9 @@ export function checkLogicalTailwind(
                   ? extractTemplateClassSegments(content, 'liquid')
                   : lower.endsWith('.cshtml')
                     ? extractTemplateClassSegments(content, 'razor')
-                    : extractClassSegments(content);
+                    : lower.endsWith('.pug')
+                      ? extractPugClassSegments(content)
+                      : extractClassSegments(content);
 
   for (const seg of segments) {
     const segmentTokens = new Set(seg.value.match(/\S+/g) ?? []);
