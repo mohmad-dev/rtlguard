@@ -251,6 +251,34 @@ describe('scanner integration', () => {
     );
   });
 
+  it('reports only static HEEx classes at their original locations', () => {
+    const root = makeTempDir('rtlguard-heex-');
+    mkdirSync(join(root, 'lib/app_web/live'), { recursive: true });
+    const line = '<div class="ml-4 pl-2 left-0 text-left" phx-click={JS.toggle(to: "#menu")}>{@title}</div>';
+    const template = [
+      '<%!-- <div class="mr-1"> --%>',
+      line,
+      '<div class={["ml-2", @active && "pr-4"]} />',
+      '<div class={"mr-2 #{@extra}"} />',
+      '<div class="pr-8 <%= @extra %>" />',
+      '<.link navigate={~p"/"} class="mr-6 text-right">Home</.link>',
+      '<div :if={@show} class={if @open, do: "pl-3", else: "pr-3"} />',
+      '<p>{"}"} {@count} items</p>',
+      '<!-- <div class="mr-3"> -->',
+      '<script>const css = { left: 0 }; const tag = \'<div class="pl-1">\';</script>',
+      '<style>.a { margin-left: 0 } /* <div class="pl-1"> */</style>',
+      '<div class="ms-4 ps-2" />',
+    ].join('\n');
+    writeFileSync(join(root, 'lib/app_web/live/page_live.html.heex'), template, 'utf8');
+    const result = scanProject({ rootDir: root });
+    expect(result.filesScanned).toBe(1);
+    const component = '<.link navigate={~p"/"} class="mr-6 text-right">Home</.link>';
+    expect(result.diagnostics.map((d) => [d.file, d.line, d.column])).toEqual([
+      ...['ml-4', 'pl-2', 'left-0', 'text-left'].map((token) => ['lib/app_web/live/page_live.html.heex', 2, line.indexOf(token) + 1]),
+      ...['mr-6', 'text-right'].map((token) => ['lib/app_web/live/page_live.html.heex', 6, component.indexOf(token) + 1]),
+    ]);
+  });
+
   it('discovers Nunjucks templates with plain and compound extensions', () => {
     const root = makeTempDir('rtlguard-njk-');
     mkdirSync(join(root, 'views'), { recursive: true });

@@ -23,7 +23,7 @@ import type {
 } from './types.js';
 
 const STYLE_EXTS = ['.css', '.scss', '.sass', '.less'];
-const MARKUP_EXTS = ['.tsx', '.jsx', '.blade.php', '.vue', '.svelte', '.astro', '.html', '.mdx', '.erb', '.ejs', '.pug', '.hbs', '.mustache', '.twig', '.njk', '.jinja', '.j2', '.liquid', '.cshtml'];
+const MARKUP_EXTS = ['.tsx', '.jsx', '.blade.php', '.vue', '.svelte', '.astro', '.html', '.mdx', '.erb', '.ejs', '.pug', '.hbs', '.mustache', '.twig', '.njk', '.jinja', '.j2', '.liquid', '.cshtml', '.heex'];
 const SCRIPT_EXTS = ['.ts', '.js', '.mjs', '.cjs'];
 const ALL_SCANNABLE_EXTS = [...STYLE_EXTS, ...MARKUP_EXTS, ...SCRIPT_EXTS, '.json'];
 
@@ -116,8 +116,8 @@ export function scanContent(
     if (positionSev) rawDiagnostics.push(...checkPositionKeywords(normPath, content, positionSev));
     const shorthandSev = resolveRuleSeverity('logical/css-physical-shorthand', config);
     if (shorthandSev) rawDiagnostics.push(...checkPhysicalShorthand(normPath, content, shorthandSev));
-  } else if (/\.(?:erb|ejs|pug|hbs|mustache|twig|njk|jinja|j2|liquid|cshtml)$/i.test(normPath)) {
-    // Only check static Tailwind classes in ERB, EJS, Handlebars, Mustache, Twig, Nunjucks, Jinja2, Liquid, Razor, and Pug templates.
+  } else if (/\.(?:erb|ejs|pug|hbs|mustache|twig|njk|jinja|j2|liquid|cshtml|heex)$/i.test(normPath)) {
+    // Only check static Tailwind classes in ERB, EJS, Handlebars, Mustache, Twig, Nunjucks, Jinja2, Liquid, Razor, HEEx, and Pug templates.
     if (logicalTwSev) {
       rawDiagnostics.push(...checkLogicalTailwind(normPath, content, logicalTwSev));
     }

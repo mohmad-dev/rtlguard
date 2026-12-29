@@ -5,7 +5,7 @@
 [![Node >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/mohmad-dev/rtlguard/blob/main/LICENSE)
 
-Zero-dependency automated **RTL**, **CSS logical properties**, **safe bidi**, and **i18n/broken-text** checker for CI — built for **Next.js / React**, **Laravel / Inertia**, **Vue / Nuxt**, **Svelte / SvelteKit**, **Astro** / **MDX**, **Rails / ERB**, **Handlebars**, **Twig**, **Nunjucks**, **Jinja2**, **Liquid**, **EJS**, **Pug**, and **ASP.NET Razor** codebases.
+Zero-dependency automated **RTL**, **CSS logical properties**, **safe bidi**, and **i18n/broken-text** checker for CI — built for **Next.js / React**, **Laravel / Inertia**, **Vue / Nuxt**, **Svelte / SvelteKit**, **Astro** / **MDX**, **Rails / ERB**, **Handlebars**, **Twig**, **Nunjucks**, **Jinja2**, **Liquid**, **EJS**, **Pug**, **Phoenix / HEEx**, and **ASP.NET Razor** codebases.
 
 ---
 
@@ -99,6 +99,7 @@ node dist/cli.js examples/demo
 | **EJS / Express** | `.ejs` templates with fully static quoted `class` attributes (report only) |
 | **Pug / Express** | `.pug` templates with static class shorthand and quoted `class` attributes (report only) |
 | **ASP.NET Razor** | `.cshtml` templates with fully static quoted `class` attributes (report only) |
+| **Phoenix LiveView** | `.heex` templates (including `.html.heex`) with fully static quoted `class` attributes on HTML tags and `<.component>` calls (report only) |
 | **Rails / ERB** | `.erb` templates (including `.html.erb`), with static quoted `class` attributes; existing standalone styles |
 
 ### Vue / Nuxt example
@@ -244,6 +245,21 @@ RTLGuard suggests logical replacements for the first two lines at their original
 source positions. Dynamic class expressions and interpolated values are skipped.
 Pug templates are report-only and are never rewritten.
 
+### Phoenix LiveView (HEEx) example
+
+Run `npx rtlguard` from your project root to scan `.heex` templates (including `.html.heex`).
+
+```heex
+<div class="ml-4 text-left">{@title}</div>
+<.link navigate={~p"/"} class="mr-2 text-right">Home</.link>
+<div class={["ml-4", @active && "pr-2"]}>{@title}</div>
+<div class="ml-4 <%= @extra %>">{@title}</div>
+```
+
+RTLGuard suggests logical replacements for the first two lines. The last two class attributes are skipped
+entirely because they hold a `{...}` expression or an EEx tag. `<%!-- --%>` comments are masked, and
+templates are never rewritten.
+
 ### ASP.NET Razor example
 
 Run `npx rtlguard` from your project root to scan `.cshtml` views and pages.
@@ -282,7 +298,7 @@ No Ruby is executed or files rewritten.
 | Rule ID | Category | Default | What It Catches |
 | --- | --- | --- | --- |
 | `logical/css-physical-property` | Logical CSS | `warning` | Physical CSS (`margin-left`, `padding-right`, `left`, `text-align: left`, etc.) & React inline styles (`marginLeft`), skipping `[dir="rtl"]` / `:dir(rtl)` blocks |
-| `logical/tailwind-physical-class` | Logical CSS | `warning` | Physical Tailwind classes (`ml-*`, `mr-*`, `pl-*`, `pr-*`, `left-*`, `right-*`, `text-left`, `border-l`, `rounded-tl-*`, etc.) with exact logical replacements, skipping `rtl:` / `ltr:` variants; flags horizontal `space-x-*` and `divide-x-*` without their reverse companion; supports static Vue bindings, Svelte class attributes/directives and quoted Astro, ERB, Handlebars, Twig, Nunjucks, Jinja2, Liquid, EJS and Razor classes, plus static Pug shorthand and quoted class attributes |
+| `logical/tailwind-physical-class` | Logical CSS | `warning` | Physical Tailwind classes (`ml-*`, `mr-*`, `pl-*`, `pr-*`, `left-*`, `right-*`, `text-left`, `border-l`, `rounded-tl-*`, etc.) with exact logical replacements, skipping `rtl:` / `ltr:` variants; flags horizontal `space-x-*` and `divide-x-*` without their reverse companion; supports static Vue bindings, Svelte class attributes/directives and quoted Astro, ERB, Handlebars, Twig, Nunjucks, Jinja2, Liquid, EJS, Razor and HEEx classes, plus static Pug shorthand and quoted class attributes |
 | `bidi/unsafe-control-chars` | Bidi | `error` | Trojan Source overrides (`U+202D`, `U+202E`) and unbalanced embedding/isolate marks (`U+202A–U+202C`, `U+2066–U+2069`) |
 | `bidi/missing-html-dir` | Bidi | `error` | `<html>` tags missing an explicit `dir` attribute (`dir="rtl" \| "ltr" \| {dir}`) |
 | `bidi/hardcoded-ltr-on-rtl-context` | Bidi | `warning` | `unicode-bidi: bidi-override` in CSS or hardcoded `dir="ltr"` on `<html>`/`<body>`/`<main>` in files with RTL/Arabic context |

@@ -326,6 +326,58 @@ function maskEjs(content: string): string {
   return content.replace(/<%(?!%)[\s\S]*?(?:%>|$)/g, (block) => '\0'.repeat(block.length));
 }
 
+function skipElixirString(content: string, start: number): number {
+  // Skip an Elixir string or charlist, including #{...} interpolations, which may hold braces.
+  const quote = content.charAt(start);
+  if (content.startsWith(quote.repeat(3), start)) {
+    const end = content.indexOf(quote.repeat(3), start + 3);
+    return end === -1 ? content.length : end + 3;
+  }
+  for (let i = start + 1; i < content.length; i++) {
+    const c = content[i];
+    if (c === '\\') i++;
+    else if (c === '#' && content[i + 1] === '{') i = skipHeexExpression(content, i + 1) - 1;
+    else if (c === quote) return i + 1;
+  }
+  return content.length;
+}
+
+function skipHeexExpression(content: string, start: number): number {
+  // `start` is at "{". Returns the index after its matching "}".
+  let depth = 0;
+  for (let i = start; i < content.length; i++) {
+    const c = content[i];
+    if (c === '"' || c === "'") {
+      i = skipElixirString(content, i) - 1;
+    } else if (c === '{') {
+      depth++;
+    } else if (c === '}') {
+      depth--;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return content.length;
+}
+
+function maskHeex(content: string): string {
+  // Phoenix LiveView HEEx. Blank comments, <script> and <style> first, where braces are plain text.
+  // Then mask EEx tags (<%= %>, <% %>) and {...} expressions such as class={...} or {@title}
+  // with a marker, so a class attribute that holds one is skipped as a whole.
+  const blanked = content.replace(
+    /<%!--[\s\S]*?(?:--%>|$)|<!--[\s\S]*?(?:-->|$)|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+    (block) => ' '.repeat(block.length),
+  );
+  const eex = blanked.replace(/<%(?!%)[\s\S]*?(?:%>|$)/g, (block) => '\0'.repeat(block.length));
+  let masked = '';
+  let cursor = 0;
+  for (let i = eex.indexOf('{'); i !== -1; i = eex.indexOf('{', cursor)) {
+    const end = skipHeexExpression(eex, i);
+    masked += eex.slice(cursor, i) + '\0'.repeat(end - i);
+    cursor = end;
+  }
+  return masked + eex.slice(cursor);
+}
+
 function maskHandlebars(content: string): string {
   // Match long comments first: they can contain other Handlebars expressions.
   // Keep a marker so a dynamic class attribute can be skipped as a whole.
@@ -471,7 +523,7 @@ function maskRazor(content: string): string {
   return masked + content.slice(cursor);
 }
 
-function extractTemplateClassSegments(content: string, framework: 'svelte' | 'astro' | 'erb' | 'ejs' | 'hbs' | 'twig-like' | 'liquid' | 'razor'): ClassSegment[] {
+function extractTemplateClassSegments(content: string, framework: 'svelte' | 'astro' | 'erb' | 'ejs' | 'hbs' | 'twig-like' | 'liquid' | 'razor' | 'heex'): ClassSegment[] {
   const segments: ClassSegment[] = [];
   const template = framework === 'astro' ? maskAstroFrontmatter(content)
     : framework === 'erb' ? maskErbCode(content)
@@ -479,15 +531,19 @@ function extractTemplateClassSegments(content: string, framework: 'svelte' | 'as
     : framework === 'hbs' ? maskHandlebars(content)
     : framework === 'twig-like' ? maskTwigLike(content)
     : framework === 'liquid' ? maskLiquid(content)
-    : framework === 'razor' ? maskRazor(content) : content;
+    : framework === 'razor' ? maskRazor(content)
+    : framework === 'heex' ? maskHeex(content) : content;
   const markup = template.replace(
     /<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
     (block) => ' '.repeat(block.length)
   );
-  const masked = framework === 'erb' || framework === 'ejs' || framework === 'hbs' || framework === 'twig-like' || framework === 'liquid' || framework === 'razor'
+  const masked = framework === 'erb' || framework === 'ejs' || framework === 'hbs' || framework === 'twig-like' || framework === 'liquid' || framework === 'razor' || framework === 'heex'
     ? markup
     : maskTemplateExpressions(markup, framework);
-  const tags = /<[A-Za-z][\w:.-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g;
+  // HEEx function components start with a dot, as in <.link class="...">.
+  const tags = framework === 'heex'
+    ? /<\.?[A-Za-z][\w:.-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g
+    : /<[A-Za-z][\w:.-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g;
   for (const tag of masked.matchAll(tags)) {
     // Consume unrelated attributes and spread expressions as a whole.
     const attributes = /\s+(?:\{[^}]*\}|([^\s=/>]+)(?:\s*=\s*(?:(["'])([\s\S]*?)\2|(\{[^}]*\})|([^\s>]+?)(?=\s|\/?>|$)))?)/g;
@@ -504,8 +560,8 @@ function extractTemplateClassSegments(content: string, framework: 'svelte' | 'as
       } else if (name === 'class') {
         const value = attr[3] ?? attr[4] ?? attr[5];
         if (value === undefined) continue;
-        if ((framework === 'ejs' || framework === 'hbs' || framework === 'twig-like' || framework === 'liquid' || framework === 'razor') && value.includes('\0')) continue;
-        // Astro, ERB, EJS, Handlebars, Twig, Nunjucks, Jinja2, Liquid and Razor only support quoted class attributes here;
+        if ((framework === 'ejs' || framework === 'hbs' || framework === 'twig-like' || framework === 'liquid' || framework === 'razor' || framework === 'heex') && value.includes('\0')) continue;
+        // Astro, ERB, EJS, Handlebars, Twig, Nunjucks, Jinja2, Liquid, Razor and HEEx only support quoted class attributes here;
         // Svelte also checks unquoted values.
         if (framework === 'svelte' ? value.includes('{') : !attr[2]) continue;
         const offset = attrOffset + attr[0].length - value.length - (attr[2] ? 1 : 0);
@@ -718,9 +774,11 @@ export function checkLogicalTailwind(
                   ? extractTemplateClassSegments(content, 'liquid')
                   : lower.endsWith('.cshtml')
                     ? extractTemplateClassSegments(content, 'razor')
-                    : lower.endsWith('.pug')
-                      ? extractPugClassSegments(content)
-                      : extractClassSegments(content);
+                    : lower.endsWith('.heex')
+                      ? extractTemplateClassSegments(content, 'heex')
+                      : lower.endsWith('.pug')
+                        ? extractPugClassSegments(content)
+                        : extractClassSegments(content);
 
   for (const seg of segments) {
     const segmentTokens = new Set(seg.value.match(/\S+/g) ?? []);
