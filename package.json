@@ -24,9 +24,11 @@
     "nuxt",
     "svelte",
     "astro",
-    "arabic-ui"
+    "arabic-ui",
+    "arabic-rtl",
+    "rtl-ci"
   ],
-  "homepage": "https://github.com/mohmad-dev/rtlguard",
+  "homepage": "https://www.npmjs.com/package/@mohmad-dev/rtlguard",
   "repository": {
     "type": "git",
     "url": "https://github.com/mohmad-dev/rtlguard.git"
